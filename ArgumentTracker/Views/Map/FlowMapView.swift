@@ -54,10 +54,6 @@ struct FlowMapView: View {
             }
             ws.scrollRequest = nil
         }
-        .onTapGesture {
-            // Tapping empty map space clears the selection (and cancels link mode).
-            if ws.linkSourceID != nil { ws.cancelLink() } else { ws.selectedCardID = nil }
-        }
     }
 
     private var mapContent: some View {
@@ -71,8 +67,17 @@ struct FlowMapView: View {
         .padding(.bottom, 140)
         .coordinateSpace(.named(Self.coordinateSpace))
         .background {
-            LinkLayer(round: round)
-                .allowsHitTesting(false)
+            ZStack {
+                // Tapping empty map space clears the selection (and cancels link mode).
+                // This sits behind the columns so taps on cards and text fields are never swallowed.
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if ws.linkSourceID != nil { ws.cancelLink() } else { ws.selectedCardID = nil }
+                    }
+                LinkLayer(round: round)
+                    .allowsHitTesting(false)
+            }
         }
     }
 }
