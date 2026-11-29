@@ -245,7 +245,7 @@ struct CardInspectorView: View {
                     Text(label).font(.inter(11, .semibold)).foregroundStyle(Brand.muted).frame(width: 78, alignment: .leading)
                     Text(round.code(for: otherID))
                         .font(.inter(12, .bold))
-                        .foregroundStyle(Brand.side(other.map { round.side(of: $0) }))
+                        .foregroundStyle(Brand.side(other.flatMap { round.side(of: $0) }))
                     Text(other?.title ?? "")
                         .font(.inter(13))
                         .foregroundStyle(Brand.ink)
