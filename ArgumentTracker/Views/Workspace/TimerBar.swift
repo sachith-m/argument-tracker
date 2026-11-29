@@ -3,6 +3,7 @@
 // Advancing to the next speech also updates which arguments count as dropped.
 // AI attribution: written with Claude Code (Anthropic), reviewed by the Argument Tracker team.
 
+import Combine
 import SwiftUI
 import UIKit
 
