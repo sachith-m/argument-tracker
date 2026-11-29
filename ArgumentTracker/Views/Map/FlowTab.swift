@@ -1,6 +1,6 @@
 // FlowTab.swift
-// The argument map tab: filter bar, the pannable/zoomable map, the link-mode banner,
-// the card inspector side panel, and the decision tray.
+// The argument map tab: filter bar, the free-form map, the link-mode banner, the notes panel,
+// the card inspector side panel, the composer and the decision tray.
 // AI attribution: written with Claude Code (Anthropic), reviewed by the Argument Tracker team.
 
 import SwiftUI
@@ -21,10 +21,29 @@ struct FlowTab: View {
                                 .transition(.move(edge: .top).combined(with: .opacity))
                         }
                     }
+                    .overlay(alignment: .topLeading) {
+                        if ws.showingNotes {
+                            ScrollView {
+                                JudgeNotesColumn(round: $round)
+                            }
+                            .frame(width: 300)
+                            .scrollIndicators(.hidden)
+                            .padding(.leading, 16)
+                            .padding(.vertical, 12)
+                            .padding(.bottom, 70)
+                            .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
+                            .transition(.move(edge: .leading).combined(with: .opacity))
+                        }
+                    }
                     .overlay(alignment: .bottom) {
-                        DecisionTrayView(round: $round)
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 12)
+                        HStack(alignment: .bottom, spacing: 12) {
+                            DecisionTrayView(round: $round)
+                            CardComposer(round: $round)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.leading, 16)
+                        .padding(.trailing, ws.inspectorCardID == nil ? 76 : 516)
+                        .padding(.bottom, 14)
                     }
 
                 if let id = ws.inspectorCardID, round.card(id) != nil {
@@ -40,46 +59,20 @@ struct FlowTab: View {
             }
             .animation(.snappy(duration: 0.25), value: ws.inspectorCardID)
             .animation(.snappy(duration: 0.2), value: ws.linkSourceID)
+            .animation(.snappy(duration: 0.25), value: ws.showingNotes)
         }
         .sheet(isPresented: $ws.showingPrepSheet) { PrepSheet(round: $round) }
     }
 }
 
+/// One quiet row above the map. Group filters live in a menu, and rarely used tools sit under "More".
 struct FilterBar: View {
     @Binding var round: Round
     @EnvironmentObject private var ws: WorkspaceModel
 
     var body: some View {
         HStack(spacing: 10) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    sideKey(.one)
-                    sideKey(.two)
-                    Divider().frame(height: 18)
-                    ForEach(round.groups.indices, id: \.self) { index in
-                        let group = round.groups[index]
-                        let active = ws.focusGroup == index
-                        Button {
-                            withAnimation(.snappy) { ws.focusGroup = active ? nil : index }
-                        } label: {
-                            HStack(spacing: 5) {
-                                Circle().fill(Color(hex: group.hex)).frame(width: 9, height: 9)
-                                Text(group.name)
-                                Text("\(round.cards.filter { $0.groupIndex == index }.count)")
-                                    .foregroundStyle(active ? .white.opacity(0.8) : Brand.faint)
-                            }
-                            .font(.inter(12, .semibold))
-                            .foregroundStyle(active ? .white : Brand.ink)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Capsule().fill(active ? Color(hex: group.hex) : Color.white))
-                            .overlay(Capsule().stroke(active ? .clear : Brand.line))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Show only \(group.name)")
-                    }
-                }
-            }
+            groupMenu
 
             let dropped = round.droppedCards().count
             Button {
@@ -90,35 +83,82 @@ struct FilterBar: View {
                     Text("\(dropped) dropped")
                 }
                 .font(.inter(12, .bold))
-                .foregroundStyle(ws.droppedOnly ? .white : Brand.dropped)
+                .foregroundStyle(ws.droppedOnly ? .white : Color(hex: 0x92400E))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(Capsule().fill(ws.droppedOnly ? Brand.dropped : Brand.dropped.opacity(0.12)))
+                .background(Capsule().fill(ws.droppedOnly ? Brand.dropped : Brand.dropped.opacity(0.15)))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(ws.droppedOnly ? "Show all arguments" : "Show only dropped arguments")
 
+            Spacer()
+
+            Text("Double-tap the map to add a card · drag cards to move them")
+                .font(.inter(11))
+                .foregroundStyle(Brand.faint)
+                .lineLimit(1)
+
+            Spacer()
+
+            Button {
+                withAnimation(.snappy) { ws.showingNotes.toggle() }
+            } label: {
+                Label("Notes", systemImage: "note.text").font(.inter(12, .semibold))
+            }
+            .buttonStyle(SecondaryButtonStyle())
+
             Button {
                 ws.showingPrepSheet = true
             } label: {
-                Label("Prep view", systemImage: "list.bullet.clipboard")
-                    .font(.inter(12, .semibold))
+                Label("Prep", systemImage: "list.bullet.clipboard").font(.inter(12, .semibold))
             }
             .buttonStyle(SecondaryButtonStyle())
+
+            Menu {
+                Button {
+                    withAnimation(.snappy) { round.autoLayout(all: true) }
+                    ws.flash("Cards arranged by clash")
+                } label: { Label("Arrange cards by clash", systemImage: "rectangle.3.group") }
+            } label: {
+                Image(systemName: "ellipsis").frame(width: 30, height: 28)
+            }
+            .buttonStyle(SecondaryButtonStyle())
+            .accessibilityLabel("More map options")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(Brand.paper)
     }
 
-    private func sideKey(_ side: Side) -> some View {
-        HStack(spacing: 5) {
-            RoundedRectangle(cornerRadius: 2).fill(Brand.side(side)).frame(width: 4, height: 14)
-            Text(round.sideName(side))
+    private var groupMenu: some View {
+        let active = ws.focusGroup.flatMap { round.groups.indices.contains($0) ? round.groups[$0] : nil }
+        return Menu {
+            Button("All groups") { withAnimation(.snappy) { ws.focusGroup = nil } }
+            Divider()
+            ForEach(round.groups.indices, id: \.self) { index in
+                let group = round.groups[index]
+                let count = round.cards.filter { $0.groupIndex == index }.count
+                Button {
+                    withAnimation(.snappy) { ws.focusGroup = ws.focusGroup == index ? nil : index }
+                } label: {
+                    let text = "\(group.name) (\(count))"
+                    if ws.focusGroup == index { Label(text, systemImage: "checkmark") } else { Text(text) }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Circle().fill(active.map { Color(hex: $0.hex) } ?? Brand.faint).frame(width: 9, height: 9)
+                Text(active?.name ?? "All groups")
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+            }
+            .font(.inter(12, .semibold))
+            .foregroundStyle(active == nil ? Brand.ink : .white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(active.map { Color(hex: $0.hex) } ?? Color.white))
+            .overlay(Capsule().stroke(active == nil ? Brand.line : .clear))
         }
-        .font(.inter(12, .semibold))
-        .foregroundStyle(Brand.ink)
-        .padding(.horizontal, 6)
+        .accessibilityLabel("Filter by color group")
     }
 }
 
@@ -133,7 +173,7 @@ struct LinkModeBanner: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Linking \(round.code(for: ws.linkSourceID ?? UUID()))")
                     .font(.inter(14, .bold))
-                Text("Tap the card it connects to. The later speech is treated as the response.")
+                Text("Tap the card it connects to. The card from the later speech counts as the response.")
                     .font(.inter(12))
                     .foregroundStyle(Brand.muted)
             }

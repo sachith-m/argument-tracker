@@ -155,17 +155,16 @@ struct SaveIndicator: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: store.saveError == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(store.saveError == nil ? Brand.success : Brand.negative)
-            if let saved = store.lastSaved {
-                Text("Saved \(saved.formatted(date: .omitted, time: .shortened))")
-            } else {
-                Text("Autosave on")
+            Image(systemName: store.saveError == nil ? "checkmark.circle" : "exclamationmark.triangle.fill")
+                .foregroundStyle(store.saveError == nil ? Brand.faint : Brand.negative)
+            if store.saveError != nil {
+                Text("Not saved")
             }
         }
         .font(.inter(12, .semibold))
-        .foregroundStyle(Brand.muted)
+        .foregroundStyle(Brand.negative)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(store.saveError == nil ? "Saved on this iPad\(store.lastSaved.map { " at " + $0.formatted(date: .omitted, time: .shortened) } ?? "")" : "Not saved")
     }
 }
 
@@ -174,14 +173,15 @@ struct HelpSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private let items: [(String, String, String)] = [
-        ("plus.rectangle", "Add an argument", "Type in the box at the bottom of a speech column and press return. Start with shorthand like NUQ, T/L or NL to tag it."),
-        ("arrowshape.turn.up.left", "Answer while you log", "Tap the argument being answered first. The next card you type in a later column is linked to it automatically."),
+        ("plus.rectangle", "Add an argument", "Type in the bar at the bottom of the map and press return. It follows the live speech; tap the speech chip to change it. Start with shorthand like NUQ, T/L or NL to tag it. Or double-tap empty map space to put a card right there."),
+        ("arrowshape.turn.up.left", "Answer while you log", "Tap the argument being answered first. The next card you type answers it and lands right next to it."),
+        ("person.wave.2", "Who's speaking", "Open a card to set its speech, side and speaker. All optional, but a card needs a speech to be checked for drops."),
         ("point.topleft.down.to.point.bottomright.curvepath", "Link existing cards", "Select a card, tap Link, then tap the card it connects to. Lines show who answered what."),
         ("exclamationmark.triangle", "Dropped arguments", "Once the other side's next speech ends with no response linked, the card glows amber."),
         ("hand.draw", "Handwrite notes", "Tap a selected card again to open it. Write in Their response and My response with Apple Pencil. Your palm and finger scroll instead of drawing."),
-        ("arrow.up.and.down.and.arrow.left.and.right", "Move around", "Drag to pan, pinch to zoom. Long-press a card to drag it into a new spot or into the decision tray."),
+        ("arrow.up.and.down.and.arrow.left.and.right", "Move around", "Drag a card to move it anywhere. Drag empty space to pan, pinch to zoom. More > Arrange cards by clash tidies the map."),
         ("books.vertical", "Research", "Each card suggests passages from your research files that share its keywords."),
-        ("checkmark.seal", "Ballot", "Drag the clashes that decided the round into the tray, pick a winner, and draft the RFD."),
+        ("checkmark.seal", "Ballot", "Drag the clashes that decided the round onto the Decision tray button, pick a winner, and draft the RFD."),
     ]
 
     var body: some View {

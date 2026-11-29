@@ -132,6 +132,8 @@ enum SampleData {
 
         // The round has finished, so every unanswered argument shows as dropped.
         round.progressIndex = round.segments.count
+        // Lay the cards out on the free-form map, one band per clash.
+        round.autoLayout()
         round.judgeNotes = "Close round. Pro's stabilizer story is cleaner, but Con's inflation weighing in FF is the best Con argument. Check whether the poverty impact was ever answered."
         round.speechNotes[speechID("CR").uuidString] = "Con skipped the 11M poverty impact entirely."
         round.speechNotes[speechID("PS").uuidString] = "AmeriCorps answer is new. Don't evaluate it heavily."

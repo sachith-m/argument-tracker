@@ -12,6 +12,7 @@ struct CardInspectorView: View {
     @EnvironmentObject private var ws: WorkspaceModel
     @EnvironmentObject private var store: AppStore
     @State private var confirmDelete = false
+    @State private var showingTags = false
 
     private var index: Int? { round.cards.firstIndex { $0.id == cardID } }
 
@@ -37,7 +38,7 @@ struct CardInspectorView: View {
                     .padding(.vertical, 4)
                     .background(Capsule().fill(Brand.side(side)))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("\(round.sideName(side)) · \(speech?.name ?? "")")
+                    Text(speech.map { "\(round.sideName(side)) · \($0.name)" } ?? (side.map { round.sideName($0) } ?? "No speech set"))
                         .font(.inter(12, .semibold))
                         .foregroundStyle(Brand.ink)
                     Text(status.label)
@@ -59,7 +60,21 @@ struct CardInspectorView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     argumentSection(card)
-                    tagsSection(card)
+                    speakerSection(card)
+                    DisclosureGroup(isExpanded: $showingTags) {
+                        tagsSection(card).padding(.top, 10)
+                    } label: {
+                        HStack(spacing: 8) {
+                            SectionLabel(text: "Shorthand and color group")
+                            if !value.tags.isEmpty {
+                                Text(value.tags.joined(separator: " ")).font(.inter(11, .bold)).foregroundStyle(Brand.muted)
+                            }
+                            if let group = round.group(of: value) {
+                                Circle().fill(Color(hex: group.hex)).frame(width: 9, height: 9)
+                            }
+                        }
+                    }
+                    .tint(Brand.ink)
                     threadSection(value)
 
                     PencilPad(title: "Their response", data: card.theirInk, identity: cardID) { text in
@@ -111,6 +126,39 @@ struct CardInspectorView: View {
                 .lineLimit(2...8)
                 .padding(10)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Brand.paper))
+        }
+    }
+
+    /// Who made this argument: the speech (side and role in the round), or just a side, plus an optional speaker name.
+    private func speakerSection(_ card: Binding<ArgumentCard>) -> some View {
+        let speechBinding = Binding<UUID?>(
+            get: { card.wrappedValue.speechID },
+            set: { round.setSpeech($0, for: cardID) }
+        )
+        let speakerBinding = Binding<String>(
+            get: { card.wrappedValue.speaker ?? "" },
+            set: { card.wrappedValue.speaker = $0.isEmpty ? nil : $0 }
+        )
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: "Who's speaking")
+            HStack(spacing: 10) {
+                SpeechMenu(round: round, speechID: speechBinding)
+                if card.wrappedValue.speechID == nil {
+                    Picker("Side", selection: card.side) {
+                        Text("No side").tag(Side?.none)
+                        Text(round.sideName(.one)).tag(Side?.some(.one))
+                        Text(round.sideName(.two)).tag(Side?.some(.two))
+                    }
+                    .pickerStyle(.segmented)
+                }
+            }
+            TextField("Speaker name (optional)", text: speakerBinding)
+                .font(.inter(14))
+                .textFieldStyle(.roundedBorder)
+            if card.wrappedValue.speechID == nil {
+                Text("Set a speech so the app can tell when this argument gets dropped.")
+                    .font(.inter(11)).foregroundStyle(Brand.faint)
+            }
         }
     }
 

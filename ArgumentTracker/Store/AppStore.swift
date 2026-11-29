@@ -54,6 +54,10 @@ final class AppStore: ObservableObject {
             do {
                 let state = try JSONDecoder().decode(PersistedState.self, from: data)
                 rounds = state.rounds
+                // Rounds saved before the free-form map have no card positions yet.
+                for i in rounds.indices where rounds[i].cards.contains(where: { !$0.isPlaced }) {
+                    rounds[i].autoLayout()
+                }
                 research = state.research
                 return
             } catch {

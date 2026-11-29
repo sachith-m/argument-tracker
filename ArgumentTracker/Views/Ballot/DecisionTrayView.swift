@@ -1,6 +1,7 @@
 // DecisionTrayView.swift
-// The decision tray docked under the map. Drag (long-press) decisive cards into it;
-// it becomes the skeleton of the written ballot (Idea: "the decision tray becomes her written ballot").
+// The decision tray, docked at the bottom-left of the map as one small button so it stays out of the
+// way. Drag a card onto it (or use the card's menu) to mark the clashes that decide the round; tap it
+// to see them. It becomes the skeleton of the written ballot (Idea: "the decision tray becomes her written ballot").
 // AI attribution: written with Claude Code (Anthropic), reviewed by the Argument Tracker team.
 
 import SwiftUI
@@ -8,76 +9,101 @@ import SwiftUI
 struct DecisionTrayView: View {
     @Binding var round: Round
     @EnvironmentObject private var ws: WorkspaceModel
-    @State private var targeted = false
+
+    var body: some View {
+        let count = round.decision.trayCardIDs.count
+        let hot = ws.dragOverTray
+        Button {
+            ws.showingTray = true
+        } label: {
+            HStack(spacing: 8) {
+                BrandIconView(icon: .gavel, size: 16)
+                Text(hot ? "Drop to add" : "Decision tray")
+                    .font(.inter(13, .bold))
+                Text("\(count)")
+                    .font(.inter(12, .bold))
+                    .foregroundStyle(hot ? Brand.accent : .white)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(hot ? Color.white : Brand.accent))
+            }
+            .foregroundStyle(hot ? .white : Brand.ink)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(Capsule().fill(hot ? Brand.accent : Color.white))
+            .overlay(Capsule().stroke(hot ? Brand.accent : Brand.line, style: StrokeStyle(lineWidth: hot ? 2 : 1, dash: ws.dragCardID != nil && !hot ? [5, 4] : [])))
+            .shadow(color: .black.opacity(0.1), radius: 12, y: 4)
+            .scaleEffect(hot ? 1.08 : 1)
+            .animation(.snappy(duration: 0.15), value: hot)
+        }
+        .buttonStyle(.plain)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { ws.trayFrame = $0 }
+        .accessibilityLabel("Decision tray, \(count) clash\(count == 1 ? "" : "es")")
+        .popover(isPresented: $ws.showingTray, arrowEdge: .bottom) {
+            TrayList(round: $round)
+                .frame(width: 380)
+                .environmentObject(ws)
+        }
+    }
+}
+
+private struct TrayList: View {
+    @Binding var round: Round
+    @EnvironmentObject private var ws: WorkspaceModel
 
     var body: some View {
         let items = round.decision.trayCardIDs.compactMap { round.card($0) }
-        HStack(spacing: 14) {
-            HStack(spacing: 8) {
-                BrandIconView(icon: .gavel, size: 18)
-                    .foregroundStyle(Brand.accent)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Decision tray").font(.inter(13, .bold)).foregroundStyle(Brand.ink)
-                    Text("\(items.count) clash\(items.count == 1 ? "" : "es")").font(.inter(11)).foregroundStyle(Brand.muted)
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                SectionLabel(text: "Clashes that decide the round")
+                Spacer()
+                Text("\(items.count)").font(.inter(12, .bold)).foregroundStyle(Brand.muted)
             }
-
-            ScrollView(.horizontal, showsIndicators: false) {
+            if items.isEmpty {
+                Text("Drag a card onto the Decision tray button, or long-press a card and choose Add to decision tray.")
+                    .font(.inter(13))
+                    .foregroundStyle(Brand.muted)
+            }
+            ForEach(items) { card in
                 HStack(spacing: 8) {
-                    if items.isEmpty {
-                        Text(targeted ? "Drop to add" : "Long-press a card and drag it here to mark the clashes that decide the round")
-                            .font(.inter(12))
-                            .foregroundStyle(targeted ? Brand.accent : Brand.faint)
-                            .padding(.vertical, 8)
+                    Text(round.code(for: card))
+                        .font(.inter(12, .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Brand.side(round.side(of: card))))
+                    Text(card.title)
+                        .font(.inter(13, .semibold))
+                        .foregroundStyle(Brand.ink)
+                        .lineLimit(2)
+                    Spacer(minLength: 4)
+                    Button {
+                        withAnimation(.snappy) { round.toggleTray(card.id) }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
                     }
-                    ForEach(items) { card in
-                        HStack(spacing: 6) {
-                            Text(round.code(for: card))
-                                .font(.inter(11, .bold))
-                                .foregroundStyle(Brand.side(round.side(of: card)))
-                            Text(card.title)
-                                .font(.inter(12, .semibold))
-                                .foregroundStyle(Brand.ink)
-                                .lineLimit(1)
-                                .frame(maxWidth: 200, alignment: .leading)
-                            Button {
-                                withAnimation(.snappy) { round.toggleTray(card.id) }
-                            } label: {
-                                Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(Brand.faint)
-                            .accessibilityLabel("Remove from tray")
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(Capsule().fill(Brand.sideTint(round.side(of: card))))
-                        .onTapGesture { ws.reveal(card.id) }
-                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Brand.faint)
+                    .accessibilityLabel("Remove from tray")
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    ws.showingTray = false
+                    ws.reveal(card.id)
                 }
             }
-
             Button {
+                ws.showingTray = false
                 ws.tab = .ballot
             } label: {
-                Text("Write ballot")
+                HStack(spacing: 6) {
+                    BrandIconView(icon: .gavel, size: 14)
+                    Text("Write ballot")
+                }
+                .frame(maxWidth: .infinity)
             }
             .buttonStyle(PrimaryButtonStyle())
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 18).fill(.white.opacity(0.96)))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18)
-                .stroke(targeted ? Brand.accent : Brand.line, style: StrokeStyle(lineWidth: targeted ? 2 : 1, dash: targeted ? [6, 4] : []))
-        )
-        .shadow(color: .black.opacity(0.1), radius: 14, y: 4)
-        .padding(.trailing, ws.inspectorCardID == nil ? 70 : 510)
-        .dropDestination(for: String.self) { strings, _ in
-            guard let raw = strings.first, let id = UUID(uuidString: raw), round.card(id) != nil else { return false }
-            withAnimation(.snappy) { round.addToTray(id) }
-            ws.flash("Added \(round.code(for: id)) to the decision tray")
-            return true
-        } isTargeted: { targeted = $0 }
+        .padding(18)
     }
 }

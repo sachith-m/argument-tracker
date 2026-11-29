@@ -1,5 +1,6 @@
 // ArgumentCardView.swift
-// A single argument card on the map. Side = colored left edge (blue/red). Topic group = colored dot.
+// A single argument card on the map, styled like an index card: the colored header band shows the
+// side (blue/red, gray when no speech is set). Topic group = ringed dot in the band.
 // Dropped = pulsing amber glow with the AlertTriangle icon.
 // Tap once to select, tap a selected card to open it. In link mode, tap to finish the link.
 // AI attribution: written with Claude Code (Anthropic), reviewed by the Argument Tracker team.
@@ -24,95 +25,91 @@ struct ArgumentCardView: View {
         let responseCount = round.incomingLinks(card.id).count
         let inTray = round.decision.trayCardIDs.contains(card.id)
 
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 5) {
+        let sideColor = Brand.side(side)
+        VStack(alignment: .leading, spacing: 0) {
+            // Colored header band, like the colored top strip of an index card.
+            HStack(spacing: 6) {
                 Text(round.code(for: card))
-                    .font(.inter(11, .bold))
-                    .foregroundStyle(Brand.side(side))
-                ForEach(card.tags, id: \.self) { tag in
-                    TagChip(text: tag, color: Brand.ink)
+                    .font(.inter(13, .bold))
+                if let speaker = card.speaker, !speaker.isEmpty {
+                    Text(speaker).font(.inter(12, .semibold)).opacity(0.9).lineLimit(1)
+                }
+                ForEach(card.tags.prefix(2), id: \.self) { tag in
+                    Text(tag)
+                        .font(.inter(10, .bold))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .overlay(Capsule().stroke(.white.opacity(0.7)))
                 }
                 Spacer(minLength: 4)
                 if card.flagged {
-                    BrandIconView(icon: .flag, size: 12).foregroundStyle(Brand.negative)
+                    BrandIconView(icon: .flag, size: 12)
                 }
                 if inTray {
-                    BrandIconView(icon: .gavel, size: 12).foregroundStyle(Brand.accent)
+                    BrandIconView(icon: .gavel, size: 12)
                 }
                 if let group {
-                    Circle().fill(Color(hex: group.hex)).frame(width: 9, height: 9)
+                    Circle().fill(Color(hex: group.hex)).frame(width: 11, height: 11)
+                        .overlay(Circle().stroke(.white, lineWidth: 2))
                         .accessibilityLabel("Group \(group.name)")
                 }
             }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(sideColor)
 
-            Text(card.title)
-                .font(.inter(14, .semibold))
-                .foregroundStyle(Brand.ink)
-                .lineLimit(4)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if !card.details.isEmpty {
-                Text(card.details)
-                    .font(.inter(12))
-                    .foregroundStyle(Brand.muted)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(card.title)
+                    .font(.inter(15, .semibold))
+                    .foregroundStyle(Brand.ink)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
-            }
 
-            HStack(spacing: 8) {
-                if let first = parents.first {
-                    Label {
-                        Text("\(first.kind == .responds ? "answers" : "extends") \(round.code(for: first.toID))\(parents.count > 1 ? " +\(parents.count - 1)" : "")")
-                    } icon: {
-                        Image(systemName: "arrow.turn.down.right")
+                if !parents.isEmpty || responseCount > 0 || status == .dropped || status == .answeredLate {
+                    HStack(spacing: 8) {
+                        if let first = parents.first {
+                            Text("\(first.kind == .responds ? "answers" : "extends") \(round.code(for: first.toID))\(parents.count > 1 ? " +\(parents.count - 1)" : "")")
+                                .foregroundStyle(Brand.muted)
+                        }
+                        Spacer(minLength: 0)
+                        if responseCount > 0 {
+                            HStack(spacing: 2) {
+                                BrandIconView(icon: .gitBranch, size: 11)
+                                Text("\(responseCount)")
+                            }
+                            .foregroundStyle(Brand.muted)
+                            .accessibilityLabel("\(responseCount) responses")
+                        }
+                        statusBadge(status)
                     }
+                    .font(.inter(11, .semibold))
                 }
-                Spacer(minLength: 0)
-                if card.hasInk {
-                    Image(systemName: "pencil.tip").accessibilityLabel("Has handwritten notes")
-                }
-                if !card.evidence.isEmpty {
-                    Label("\(card.evidence.count)", systemImage: "doc.text")
-                }
-                if responseCount > 0 {
-                    HStack(spacing: 2) {
-                        BrandIconView(icon: .gitBranch, size: 11)
-                        Text("\(responseCount)")
-                    }
-                }
-                statusBadge(status)
             }
-            .font(.inter(11, .semibold))
-            .foregroundStyle(Brand.faint)
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(IndexCardLines())
         }
-        .padding(.leading, 15)
-        .padding(.trailing, 12)
-        .padding(.vertical, 11)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(status == .dropped ? Color(hex: 0xFFFBEB) : Color.white)
-        )
-        .overlay(alignment: .leading) {
-            UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 14)
-                .fill(Brand.side(side))
-                .frame(width: 5)
-        }
+        .background(status == .dropped ? Color(hex: 0xFFF7E0) : Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(borderColor(status: status, selected: isSelected || isLinkSource),
-                        style: StrokeStyle(lineWidth: isSelected || isLinkSource ? 2.5 : 1, dash: isLinkSource ? [6, 4] : []))
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(borderColor(status: status, selected: isSelected || isLinkSource, side: sideColor),
+                        style: StrokeStyle(lineWidth: isSelected || isLinkSource || status == .dropped ? 3 : 1.5, dash: isLinkSource ? [6, 4] : []))
         )
         .modifier(DroppedGlow(active: status == .dropped && !dimmed))
-        .shadow(color: .black.opacity(isSelected ? 0.14 : 0.05), radius: isSelected ? 10 : 3, y: isSelected ? 4 : 1)
-        .opacity(dimmed ? 0.3 : 1)
+        .shadow(color: .black.opacity(isSelected ? 0.18 : 0.08), radius: isSelected ? 12 : 4, y: isSelected ? 5 : 2)
+        .opacity(dimmed ? 0.25 : 1)
         .overlay {
             if inLinkMode && !isLinkSource {
-                RoundedRectangle(cornerRadius: 14)
-                    .stroke(Brand.accent.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(Brand.accent.opacity(0.6), style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: 14))
+        .contentShape(RoundedRectangle(cornerRadius: 12))
         .onTapGesture { handleTap() }
         .contextMenu { menu(status: status, inTray: inTray) }
         .accessibilityElement(children: .combine)
@@ -128,10 +125,10 @@ struct ArgumentCardView: View {
         return false
     }
 
-    private func borderColor(status: CardStatus, selected: Bool) -> Color {
+    private func borderColor(status: CardStatus, selected: Bool, side: Color) -> Color {
         if selected { return Brand.ink }
         if status == .dropped { return Brand.dropped }
-        return Brand.line
+        return side.opacity(0.45)
     }
 
     @ViewBuilder
@@ -142,19 +139,15 @@ struct ArgumentCardView: View {
                 BrandIconView(icon: .alertTriangle, size: 11)
                 Text("Dropped")
             }
-            .foregroundStyle(Brand.dropped)
-        case .answered:
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(Brand.success.opacity(0.8))
-                .accessibilityLabel("Answered")
+            .font(.inter(11, .bold))
+            .foregroundStyle(Color(hex: 0x78350F))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(Brand.dropped))
         case .answeredLate:
             Label("Late", systemImage: "clock.badge.checkmark")
                 .foregroundStyle(Brand.muted)
-        case .addressedManually:
-            Image(systemName: "checkmark.circle")
-                .foregroundStyle(Brand.muted)
-                .accessibilityLabel("Marked addressed")
-        case .pending, .finalWord:
+        case .answered, .addressedManually, .pending, .finalWord, .unassigned:
             EmptyView()
         }
     }
@@ -193,11 +186,6 @@ struct ArgumentCardView: View {
         Button { round.toggleTray(card.id) } label: {
             Label(inTray ? "Remove from decision tray" : "Add to decision tray", systemImage: "hammer")
         }
-        Button {
-            if let index = round.cards.firstIndex(where: { $0.id == card.id }) { round.cards[index].flagged.toggle() }
-        } label: {
-            Label(card.flagged ? "Remove flag" : "Flag for later", systemImage: "flag")
-        }
         if status == .dropped || card.addressedOverride {
             Button {
                 if let index = round.cards.firstIndex(where: { $0.id == card.id }) { round.cards[index].addressedOverride.toggle() }
@@ -206,11 +194,21 @@ struct ArgumentCardView: View {
             }
         }
         Menu {
-            Button("None") { setGroup(nil) }
-            ForEach(round.groups.indices, id: \.self) { index in
-                Button(round.groups[index].name) { setGroup(index) }
+            Button {
+                if let index = round.cards.firstIndex(where: { $0.id == card.id }) { round.cards[index].flagged.toggle() }
+            } label: {
+                Label(card.flagged ? "Remove flag" : "Flag for later", systemImage: "flag")
             }
-        } label: { Label("Color group", systemImage: "circle.hexagongrid") }
+            Menu {
+                Button("None") { setGroup(nil) }
+                ForEach(round.groups.indices, id: \.self) { index in
+                    Button(round.groups[index].name) { setGroup(index) }
+                }
+            } label: { Label("Color group", systemImage: "circle.hexagongrid") }
+            Menu {
+                SpeechMenuItems(round: $round, cardID: card.id)
+            } label: { Label("Speech", systemImage: "person.wave.2") }
+        } label: { Label("More", systemImage: "ellipsis.circle") }
         Divider()
         Button(role: .destructive) {
             withAnimation { round.deleteCard(card.id) }
@@ -219,6 +217,43 @@ struct ArgumentCardView: View {
 
     private func setGroup(_ index: Int?) {
         if let i = round.cards.firstIndex(where: { $0.id == card.id }) { round.cards[i].groupIndex = index }
+    }
+}
+
+/// Menu rows for setting a card's speech straight from the map.
+struct SpeechMenuItems: View {
+    @Binding var round: Round
+    let cardID: UUID
+
+    var body: some View {
+        let current = round.card(cardID)?.speechID
+        Button {
+            round.setSpeech(nil, for: cardID)
+        } label: {
+            if current == nil { Label("No speech", systemImage: "checkmark") } else { Text("No speech") }
+        }
+        ForEach(round.speeches) { speech in
+            Button {
+                round.setSpeech(speech.id, for: cardID)
+            } label: {
+                let text = "\(speech.abbr) · \(speech.name)"
+                if current == speech.id { Label(text, systemImage: "checkmark") } else { Text(text) }
+            }
+        }
+    }
+}
+
+/// Faint ruled lines behind a card's text, like a paper index card.
+struct IndexCardLines: View {
+    var body: some View {
+        Canvas { context, size in
+            var y: CGFloat = 30
+            while y < size.height {
+                context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(Color(hex: 0x93C5FD).opacity(0.22)))
+                y += 20
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 
