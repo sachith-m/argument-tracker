@@ -2,7 +2,17 @@
 // Queries and mutations on a Round: dropped-argument detection, linking, threads, reordering.
 // AI attribution: written with Claude Code (Anthropic), reviewed by the Argument Tracker team.
 
+import CoreGraphics
 import Foundation
+
+/// Spacing used when the app places cards on the free-form map.
+enum MapLayout {
+    static let cardWidth: Double = 250
+    static let columnStep: Double = 300
+    static let rowStep: Double = 150
+    static let bandGap: Double = 50
+    static let margin: Double = 40
+}
 
 // MARK: - Queries
 
@@ -26,25 +36,29 @@ extension Round {
 
     func segment(_ id: UUID) -> Segment? { segments.first { $0.id == id } }
 
-    func speech(for card: ArgumentCard) -> Segment? { segment(card.speechID) }
+    func speech(for card: ArgumentCard) -> Segment? { card.speechID.flatMap { segment($0) } }
 
-    func speechIndex(of card: ArgumentCard) -> Int { segmentIndex(card.speechID) ?? 0 }
+    /// Position of the card's speech in the round. Cards with no speech sort after every speech.
+    func speechIndex(of card: ArgumentCard) -> Int { card.speechID.flatMap { segmentIndex($0) } ?? segments.count }
 
-    func side(of card: ArgumentCard) -> Side { speech(for: card)?.side ?? .one }
+    /// The speech's side, or the side set on the card itself. nil when neither is known.
+    func side(of card: ArgumentCard) -> Side? { speech(for: card)?.side ?? card.side }
 
     func card(_ id: UUID?) -> ArgumentCard? {
         guard let id else { return nil }
         return cards.first { $0.id == id }
     }
 
-    func cards(in speechID: UUID) -> [ArgumentCard] {
-        cards.filter { $0.speechID == speechID }.sorted { $0.order < $1.order }
+    func cards(in speechID: UUID?) -> [ArgumentCard] {
+        cards.filter { $0.speechID == speechID }.sorted { ($0.order, $0.createdAt) < ($1.order, $1.createdAt) }
     }
 
-    /// Short flow code like "PC2" (speech abbreviation + position in column).
+    /// Short code like "PC2" (speech abbreviation + its number within that speech),
+    /// or "#3" for a card with no speech set.
     func code(for card: ArgumentCard) -> String {
-        guard let speech = speech(for: card) else { return "?" }
-        let position = (cards(in: speech.id).firstIndex { $0.id == card.id } ?? 0) + 1
+        let siblings = cards(in: speech(for: card)?.id)
+        let position = (siblings.firstIndex { $0.id == card.id } ?? 0) + 1
+        guard let speech = speech(for: card) else { return "#\(position)" }
         return "\(speech.abbr)\(position)"
     }
 
@@ -72,9 +86,8 @@ extension Round {
     /// The dropped-argument rule (Technical Requirement / Idea: "arguments with no thread glow as dropped"):
     /// a card is dropped once the opposing side's next answering speech has finished with no "responds to" link onto it.
     func status(of card: ArgumentCard) -> CardStatus {
-        guard let speech = speech(for: card), let index = segmentIndex(speech.id), let side = speech.side else {
-            return .finalWord
-        }
+        guard let speech = speech(for: card), let index = segmentIndex(speech.id) else { return .unassigned }
+        guard let side = speech.side else { return .finalWord }
         let opponent = side.opponent
         let answers = incomingLinks(card.id)
             .filter { $0.kind == .responds }
@@ -155,14 +168,25 @@ extension Round {
     mutating func touch() { updatedAt = Date() }
 
     /// Adds a card from quick-entry text. Leading shorthand like "NUQ" or "T/L" becomes tags.
+    /// The card goes next to the card it answers, or at `point` (top-left, map points) otherwise.
     @discardableResult
-    mutating func addCard(raw: String, speechID: UUID, respondingTo parentID: UUID? = nil, groupIndex: Int? = nil) -> UUID? {
+    mutating func addCard(raw: String, speechID: UUID?, side: Side? = nil, at point: CGPoint? = nil,
+                          respondingTo parentID: UUID? = nil, groupIndex: Int? = nil) -> UUID? {
         let parsed = Shorthand.parse(raw)
         let title = parsed.title.isEmpty ? parsed.tags.joined(separator: " ") : parsed.title
         guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let nextOrder = (cards(in: speechID).last?.order ?? -1) + 1
         var card = ArgumentCard(speechID: speechID, order: nextOrder, title: title, tags: parsed.tags)
+        card.side = speechID == nil ? side : nil
         card.groupIndex = groupIndex ?? self.card(parentID)?.groupIndex
+        let spot: CGPoint
+        if let parent = self.card(parentID), let px = parent.x, let py = parent.y {
+            spot = freeSpot(near: CGPoint(x: px + MapLayout.columnStep, y: py))
+        } else {
+            spot = freeSpot(near: point ?? CGPoint(x: MapLayout.margin, y: MapLayout.margin))
+        }
+        card.x = spot.x
+        card.y = spot.y
         cards.append(card)
         if let parentID {
             _ = link(card.id, parentID)
@@ -202,20 +226,69 @@ extension Round {
         touch()
     }
 
-    /// Moves a card within or across columns, inserting before `targetID` (or at the end).
-    mutating func moveCard(_ id: UUID, toSpeech speechID: UUID, before targetID: UUID?) {
-        guard let index = cards.firstIndex(where: { $0.id == id }), id != targetID else { return }
-        var column = cards(in: speechID).filter { $0.id != id }
-        let insertAt = targetID.flatMap { target in column.firstIndex { $0.id == target } } ?? column.count
-        var moving = cards[index]
-        moving.speechID = speechID
-        column.insert(moving, at: insertAt)
-        for (position, item) in column.enumerated() {
-            if let j = cards.firstIndex(where: { $0.id == item.id }) {
-                cards[j].speechID = speechID
-                cards[j].order = Double(position)
+    /// Moves a card on the map. Positions never go above or left of the map's origin.
+    mutating func moveCard(_ id: UUID, to point: CGPoint) {
+        guard let index = cards.firstIndex(where: { $0.id == id }) else { return }
+        cards[index].x = max(0, point.x)
+        cards[index].y = max(0, point.y)
+        touch()
+    }
+
+    /// First spot at or below `point` that doesn't overlap another card.
+    func freeSpot(near point: CGPoint, ignoring id: UUID? = nil) -> CGPoint {
+        var candidate = CGPoint(x: max(0, point.x), y: max(0, point.y))
+        let others = cards.filter { $0.id != id && $0.isPlaced }
+        for _ in 0..<60 {
+            let clash = others.contains { other in
+                abs((other.x ?? 0) - candidate.x) < MapLayout.cardWidth + 12 &&
+                abs((other.y ?? 0) - candidate.y) < MapLayout.rowStep - 20
             }
+            if !clash { return candidate }
+            candidate.y += MapLayout.rowStep / 2
         }
+        return candidate
+    }
+
+    /// Places every card that has no position yet, grouped by clash: each connected thread gets its
+    /// own band, read left to right in speech order. Pass `all: true` to re-arrange the whole map.
+    mutating func autoLayout(all: Bool = false) {
+        if all {
+            for i in cards.indices { cards[i].x = nil; cards[i].y = nil }
+        }
+        let unplaced = cards.filter { !$0.isPlaced }
+        guard !unplaced.isEmpty else { return }
+
+        // Speech order -> column number, so answers sit to the right of what they answer.
+        let usedIndices = Array(Set(cards.map { speechIndex(of: $0) })).sorted()
+        let column = Dictionary(uniqueKeysWithValues: usedIndices.enumerated().map { ($1, $0) })
+
+        var top = (cards.filter(\.isPlaced).map { ($0.y ?? 0) + MapLayout.rowStep }.max() ?? 0) + MapLayout.margin
+        var seen: Set<UUID> = []
+        let ordered = unplaced.sorted { (speechIndex(of: $0), $0.order) < (speechIndex(of: $1), $1.order) }
+        for start in ordered where !seen.contains(start.id) {
+            let band = thread(containing: start.id).filter { !$0.isPlaced }
+            band.forEach { seen.insert($0.id) }
+            var rows: [Int: Int] = [:]
+            for card in band {
+                let col = column[speechIndex(of: card)] ?? 0
+                let row = rows[col, default: 0]
+                rows[col] = row + 1
+                if let i = cards.firstIndex(where: { $0.id == card.id }) {
+                    cards[i].x = MapLayout.margin + Double(col) * MapLayout.columnStep
+                    cards[i].y = top + Double(row) * MapLayout.rowStep
+                }
+            }
+            top += Double(rows.values.max() ?? 1) * MapLayout.rowStep + MapLayout.bandGap
+        }
+        touch()
+    }
+
+    /// Assigns (or clears) the speech a card was made in. New speech = numbered last in that speech.
+    mutating func setSpeech(_ speechID: UUID?, for id: UUID) {
+        guard let index = cards.firstIndex(where: { $0.id == id }), cards[index].speechID != speechID else { return }
+        if speechID == nil { cards[index].side = side(of: cards[index]) }
+        cards[index].order = (self.cards(in: speechID).last?.order ?? -1) + 1
+        cards[index].speechID = speechID
         touch()
     }
 

@@ -34,6 +34,18 @@ final class WorkspaceModel: ObservableObject {
     @Published var scrollRequest: UUID?
     @Published var researchCardID: UUID?
     @Published var showingPrepSheet = false
+    @Published var showingNotes = false
+    @Published var showingTray = false
+
+    // Moving a card on the free-form map.
+    @Published var dragCardID: UUID?
+    /// Drag distance in map points (already divided by the zoom).
+    @Published var dragTranslation: CGSize = .zero
+    @Published var dragOverTray = false
+    /// Where the decision tray button sits on screen, so a card dropped on it joins the tray.
+    var trayFrame: CGRect = .zero
+    /// The part of the map currently on screen, in map points. New cards land in the middle of it.
+    var viewport: CGRect = CGRect(x: 0, y: 0, width: 900, height: 600)
 
     static let minZoom: CGFloat = 0.45
     static let maxZoom: CGFloat = 1.6

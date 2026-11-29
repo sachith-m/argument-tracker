@@ -150,7 +150,7 @@ struct BallotView: View {
 
     private var stats: some View {
         let answered = round.cards.filter { [.answered, .answeredLate, .addressedManually].contains(round.status(of: $0)) }.count
-        let considered = round.cards.filter { round.status(of: $0) != .finalWord && round.status(of: $0) != .pending }.count
+        let considered = round.cards.filter { ![.finalWord, .pending, .unassigned].contains(round.status(of: $0)) }.count
         return HStack(spacing: 12) {
             statTile("\(round.cards.count)", "arguments flowed")
             statTile("\(round.links.count)", "links drawn")

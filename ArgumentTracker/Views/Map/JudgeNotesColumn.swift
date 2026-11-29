@@ -1,4 +1,5 @@
 // JudgeNotesColumn.swift
+// Shown as a slide-out panel from the map's Notes button.
 // Interview 6: "For judges add a notes column" and "have a place to jot down notes between speeches".
 // AI attribution: written with Claude Code (Anthropic), reviewed by the Argument Tracker team.
 

@@ -112,29 +112,36 @@ struct HelloStylesView: View {
     }
 
     private func sampleCard(code: String, title: String, color: Color, dropped: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(code).font(.inter(11, .bold)).foregroundStyle(color)
+                Text(code).font(.inter(13, .bold))
                 Spacer()
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(color)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(.inter(15, .semibold)).foregroundStyle(Brand.ink)
                 if dropped {
                     HStack(spacing: 3) {
                         BrandIconView(icon: .alertTriangle, size: 11)
                         Text("Dropped")
                     }
-                    .font(.inter(11, .semibold))
-                    .foregroundStyle(Brand.dropped)
+                    .font(.inter(11, .bold))
+                    .foregroundStyle(Color(hex: 0x78350F))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Brand.dropped))
                 }
             }
-            Text(title).font(.inter(14, .semibold)).foregroundStyle(Brand.ink)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(IndexCardLines())
         }
-        .padding(.leading, 15)
-        .padding([.trailing, .vertical], 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(dropped ? Color(hex: 0xFFFBEB) : .white))
-        .overlay(alignment: .leading) {
-            UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 14).fill(color).frame(width: 5)
-        }
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(dropped ? Brand.dropped : Brand.line))
-        .shadow(color: dropped ? Brand.dropped.opacity(0.5) : .clear, radius: 8)
+        .background(dropped ? Color(hex: 0xFFF7E0) : .white)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(dropped ? Brand.dropped : color.opacity(0.45), lineWidth: dropped ? 3 : 1.5))
+        .shadow(color: dropped ? Brand.dropped.opacity(0.5) : .black.opacity(0.08), radius: dropped ? 8 : 4)
     }
 }

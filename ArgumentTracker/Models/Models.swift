@@ -31,7 +31,9 @@ struct EvidenceRef: Codable, Hashable, Identifiable {
 
 struct ArgumentCard: Codable, Hashable, Identifiable {
     var id: UUID = UUID()
-    var speechID: UUID
+    /// The speech this argument was made in (who spoke and their role). Optional: a card can sit
+    /// on the map without one, and the judge can assign it later from the card.
+    var speechID: UUID?
     var order: Double
     var title: String
     var details: String = ""
@@ -49,6 +51,15 @@ struct ArgumentCard: Codable, Hashable, Identifiable {
     var addressedOverride: Bool = false
     var flagged: Bool = false
     var createdAt: Date = Date()
+    /// Side for a card with no speech set (a speech's own side wins when one is set).
+    var side: Side?
+    /// Optional speaker name, e.g. "Jordan (first speaker)".
+    var speaker: String?
+    /// Top-left corner on the free-form map, in map points. nil until the card is placed.
+    var x: Double?
+    var y: Double?
+
+    var isPlaced: Bool { x != nil && y != nil }
 
     var hasInk: Bool { !theirInk.isEmpty || !myInk.isEmpty }
 
@@ -151,6 +162,8 @@ enum CardStatus: Equatable {
     case addressedManually
     /// No opposing speech remains (e.g. last speech of the round).
     case finalWord
+    /// No speech set on the card yet, so it can't be checked for drops.
+    case unassigned
 
     var label: String {
         switch self {
@@ -160,6 +173,7 @@ enum CardStatus: Equatable {
         case .dropped: return "Dropped"
         case .addressedManually: return "Marked addressed"
         case .finalWord: return "Last word"
+        case .unassigned: return "No speech set"
         }
     }
 }

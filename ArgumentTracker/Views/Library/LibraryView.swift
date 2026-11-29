@@ -133,18 +133,43 @@ struct LibraryView: View {
     }
 }
 
+/// App mark: a small stack of note cards (red and blue behind, a white index card in front),
+/// the same picture as the app icon. The metaphor: flowing a round is laying out note cards.
 struct LogoMark: View {
     var size: CGFloat = 36
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.28)
+        RoundedRectangle(cornerRadius: size * 0.26)
             .fill(Brand.charcoal)
             .frame(width: size, height: size)
-            .overlay(
-                Text("A")
-                    .font(.system(size: size * 0.5, weight: .bold, design: .serif))
-                    .foregroundStyle(.white)
-            )
+            .overlay {
+                ZStack {
+                    card(Brand.negative).rotationEffect(.degrees(-14)).offset(x: -size * 0.05, y: -size * 0.04)
+                    card(Brand.affirmative).rotationEffect(.degrees(8)).offset(x: size * 0.05, y: -size * 0.02)
+                    frontCard.offset(y: size * 0.07)
+                }
+            }
             .accessibilityHidden(true)
+    }
+
+    private func card(_ color: Color) -> some View {
+        RoundedRectangle(cornerRadius: size * 0.05)
+            .fill(color)
+            .frame(width: size * 0.6, height: size * 0.42)
+    }
+
+    private var frontCard: some View {
+        VStack(alignment: .leading, spacing: size * 0.045) {
+            Rectangle().fill(Brand.affirmative).frame(height: size * 0.09)
+            ForEach(0..<2, id: \.self) { _ in
+                Rectangle().fill(Color(hex: 0x93C5FD)).frame(height: max(1, size * 0.025))
+                    .padding(.horizontal, size * 0.05)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(width: size * 0.6, height: size * 0.42)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.05))
+        .shadow(color: .black.opacity(0.25), radius: size * 0.03, y: size * 0.02)
     }
 }
 
