@@ -1,6 +1,6 @@
 // ArgumentCardView.swift
 // A single argument card on the map, styled like an index card: the colored header band shows the
-// side (blue/red, gray when no speech is set). Topic group = ringed dot in the band.
+// side (blue/red, gray when no speech is set). A labeled color badge shows the topic.
 // Dropped = pulsing amber glow with the AlertTriangle icon.
 // Tap once to select, tap a selected card to open it. In link mode, tap to finish the link.
 // AI attribution: written with Claude Code (Anthropic), reviewed by the Argument Tracker team.
@@ -23,7 +23,7 @@ struct ArgumentCardView: View {
         let group = round.group(of: card)
         let parents = round.outgoingLinks(card.id)
         let responseCount = round.incomingLinks(card.id).count
-        let inTray = round.decision.trayCardIDs.contains(card.id)
+        let inTray = round.canJudge && round.decision.trayCardIDs.contains(card.id)
 
         let sideColor = Brand.side(side)
         VStack(alignment: .leading, spacing: 0) {
@@ -48,11 +48,9 @@ struct ArgumentCardView: View {
                 if inTray {
                     BrandIconView(icon: .gavel, size: 12)
                 }
-                if let group {
-                    Circle().fill(Color(hex: group.hex)).frame(width: 11, height: 11)
-                        .overlay(Circle().stroke(.white, lineWidth: 2))
-                        .accessibilityLabel("Group \(group.name)")
-                }
+                Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .accessibilityHidden(true)
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
@@ -61,7 +59,10 @@ struct ArgumentCardView: View {
             .background(sideColor)
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(card.title)
+                if let group {
+                    ColorGroupBadge(group: group)
+                }
+                Text(card.displayTitle)
                     .font(.inter(15, .semibold))
                     .foregroundStyle(Brand.ink)
                     .lineLimit(3)
@@ -113,15 +114,16 @@ struct ArgumentCardView: View {
         .onTapGesture { handleTap() }
         .contextMenu { menu(status: status, inTray: inTray) }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(round.code(for: card)), \(round.sideName(side)): \(card.title). \(status.label).")
+        .accessibilityLabel("\(round.code(for: card)), \(round.sideName(side)): \(card.displayTitle). \(status.label). \(group.map { "Topic: \($0.displayName)." } ?? "")")
         .accessibilityHint(isSelected ? "Double tap to open" : "Double tap to select")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func isDimmed(status: CardStatus, focus: Set<UUID>) -> Bool {
-        if ws.droppedOnly && status != .dropped { return true }
-        if let group = ws.focusGroup, card.groupIndex != group { return true }
-        if !focus.isEmpty && !focus.contains(card.id) && ws.linkSourceID == nil { return true }
+        if ws.linkSourceID != nil { return false }
+        if ws.droppedOnly { return status != .dropped }
+        if ws.focusGroup != nil { return false }
+        if !focus.isEmpty && !focus.contains(card.id) { return true }
         return false
     }
 
@@ -183,10 +185,26 @@ struct ArgumentCardView: View {
     private func menu(status: CardStatus, inTray: Bool) -> some View {
         Button { ws.open(card.id) } label: { Label("Open card", systemImage: "rectangle.portrait.and.arrow.right") }
         Button { ws.startLink(from: card.id) } label: { Label("Link…", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
-        Button { round.toggleTray(card.id) } label: {
-            Label(inTray ? "Remove from decision tray" : "Add to decision tray", systemImage: "hammer")
+        if round.canJudge {
+            Button { round.toggleTray(card.id) } label: {
+                Label(inTray ? "Remove from decision tray" : "Add to decision tray", systemImage: "hammer")
+            }
         }
-        if status == .dropped || card.addressedOverride {
+        if let index = card.groupIndex, round.groups.indices.contains(index) {
+            Button("Show this topic", systemImage: "line.3.horizontal.decrease.circle") {
+                withAnimation(.snappy) { ws.filterByTopic(index) }
+            }
+        }
+        let manuallyDropped = card.droppedOverride == true
+        if manuallyDropped || status != .dropped {
+            Button {
+                round.toggleDroppedOverride(for: card.id)
+            } label: {
+                Label(manuallyDropped ? "Undo manual drop" : "Mark as dropped",
+                      systemImage: manuallyDropped ? "arrow.uturn.backward" : "exclamationmark.triangle")
+            }
+        }
+        if !manuallyDropped && (status == .dropped || card.addressedOverride) {
             Button {
                 if let index = round.cards.firstIndex(where: { $0.id == card.id }) { round.cards[index].addressedOverride.toggle() }
             } label: {
@@ -202,7 +220,7 @@ struct ArgumentCardView: View {
             Menu {
                 Button("None") { setGroup(nil) }
                 ForEach(round.groups.indices, id: \.self) { index in
-                    Button(round.groups[index].name) { setGroup(index) }
+                    Button(round.groups[index].displayName) { setGroup(index) }
                 }
             } label: { Label("Color group", systemImage: "circle.hexagongrid") }
             Menu {

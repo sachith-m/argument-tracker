@@ -1,5 +1,5 @@
 // CardInspectorView.swift
-// The opened card, shown as a side panel so the map underneath never moves.
+// The opened card fills the map area and keeps the map position underneath.
 // Holds the argument text, shorthand tags, color group, the card's thread, the two
 // handwriting areas, typed keywords and research suggestions.
 // AI attribution: written with Claude Code (Anthropic), reviewed by the Argument Tracker team.
@@ -12,7 +12,7 @@ struct CardInspectorView: View {
     @EnvironmentObject private var ws: WorkspaceModel
     @EnvironmentObject private var store: AppStore
     @State private var confirmDelete = false
-    @State private var showingTags = false
+    @State private var editingColorGroups = false
 
     private var index: Int? { round.cards.firstIndex { $0.id == cardID } }
 
@@ -50,42 +50,35 @@ struct CardInspectorView: View {
                     Label("Link", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                 }
                 .buttonStyle(SecondaryButtonStyle())
-                Button { ws.inspectorCardID = nil } label: { Image(systemName: "xmark") }
-                    .buttonStyle(IconButtonStyle())
-                    .accessibilityLabel("Close card and return to map")
+                Button("Done") { ws.inspectorCardID = nil }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .accessibilityHint("Return to the argument map")
             }
             .padding(16)
             .overlay(alignment: .bottom) { Rectangle().fill(Brand.line).frame(height: 1) }
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    argumentSection(card)
+                    TextField("Argument title", text: card.title, axis: .vertical)
+                        .font(.inter(20, .semibold))
+                        .foregroundStyle(Brand.ink)
+                        .lineLimit(1...5)
+
+                    classificationControls(card)
+
+                    PencilPad(title: "Their response", data: card.theirInk, identity: cardID, height: 400) { text in
+                        append(text, to: \.theirText)
+                    }
+                    typedNotes(title: "Typed or converted text for their response", text: card.theirText)
+
+                    PencilPad(title: "My response", data: card.myInk, identity: cardID, height: 400) { text in
+                        append(text, to: \.myText)
+                    }
+                    typedNotes(title: "Typed or converted text for my response", text: card.myText)
+
+                    argumentDetails(card)
                     speakerSection(card)
-                    DisclosureGroup(isExpanded: $showingTags) {
-                        tagsSection(card).padding(.top, 10)
-                    } label: {
-                        HStack(spacing: 8) {
-                            SectionLabel(text: "Shorthand and color group")
-                            if !value.tags.isEmpty {
-                                Text(value.tags.joined(separator: " ")).font(.inter(11, .bold)).foregroundStyle(Brand.muted)
-                            }
-                            if let group = round.group(of: value) {
-                                Circle().fill(Color(hex: group.hex)).frame(width: 9, height: 9)
-                            }
-                        }
-                    }
-                    .tint(Brand.ink)
                     threadSection(value)
-
-                    PencilPad(title: "Their response", data: card.theirInk, identity: cardID) { text in
-                        append(text, to: card.theirText)
-                    }
-                    typedNotes(title: "Typed / converted (their response)", text: card.theirText)
-
-                    PencilPad(title: "My response", data: card.myInk, identity: cardID) { text in
-                        append(text, to: card.myText)
-                    }
-                    typedNotes(title: "Typed / converted (my response)", text: card.myText)
 
                     VStack(alignment: .leading, spacing: 6) {
                         SectionLabel(text: "Research keywords")
@@ -104,6 +97,9 @@ struct CardInspectorView: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
+        .sheet(isPresented: $editingColorGroups) {
+            ColorGroupEditor(groups: $round.groups)
+        }
         .confirmationDialog("Delete this card?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete card and its links", role: .destructive) {
                 ws.inspectorCardID = nil
@@ -113,13 +109,9 @@ struct CardInspectorView: View {
         }
     }
 
-    private func argumentSection(_ card: Binding<ArgumentCard>) -> some View {
+    private func argumentDetails(_ card: Binding<ArgumentCard>) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "Argument")
-            TextField("Argument", text: card.title, axis: .vertical)
-                .font(.inter(18, .semibold))
-                .foregroundStyle(Brand.ink)
-                .lineLimit(1...5)
+            SectionLabel(text: "Argument details")
             TextField("What they said (summary, warrants, evidence)", text: card.details, axis: .vertical)
                 .font(.inter(14))
                 .foregroundStyle(Brand.ink)
@@ -162,48 +154,56 @@ struct CardInspectorView: View {
         }
     }
 
-    private func tagsSection(_ card: Binding<ArgumentCard>) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "Shorthand")
-            WrapLayout(spacing: 6, lineSpacing: 6) {
+    private func classificationControls(_ card: Binding<ArgumentCard>) -> some View {
+        let value = card.wrappedValue
+        return HStack(spacing: 10) {
+            Menu {
                 ForEach(Shorthand.all) { item in
-                    let on = card.wrappedValue.tags.contains(item.code)
+                    let selected = card.wrappedValue.tags.contains(item.code)
                     Button {
-                        if on { card.wrappedValue.tags.removeAll { $0 == item.code } } else { card.wrappedValue.tags.append(item.code) }
-                    } label: {
-                        Text(item.code)
-                            .font(.inter(12, .bold))
-                            .foregroundStyle(on ? .white : Brand.ink)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(Capsule().fill(on ? Brand.charcoal : Brand.chip))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(item.code): \(item.meaning)")
-                    .help(item.meaning)
-                }
-            }
-            SectionLabel(text: "Color group")
-            WrapLayout(spacing: 6, lineSpacing: 6) {
-                ForEach(round.groups.indices, id: \.self) { index in
-                    let group = round.groups[index]
-                    let on = card.wrappedValue.groupIndex == index
-                    Button {
-                        card.wrappedValue.groupIndex = on ? nil : index
-                    } label: {
-                        HStack(spacing: 5) {
-                            Circle().fill(Color(hex: group.hex)).frame(width: 9, height: 9)
-                            Text(group.name)
+                        if selected {
+                            card.wrappedValue.tags.removeAll { $0 == item.code }
+                        } else {
+                            card.wrappedValue.tags.append(item.code)
                         }
-                        .font(.inter(12, .semibold))
-                        .foregroundStyle(on ? .white : Brand.ink)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(on ? Color(hex: group.hex) : Brand.chip))
+                    } label: {
+                        let title = "\(item.code) · \(item.meaning)"
+                        if selected { Label(title, systemImage: "checkmark") } else { Text(title) }
                     }
-                    .buttonStyle(.plain)
+                }
+            } label: {
+                Label(value.tags.isEmpty ? "Shorthand" : "Shorthand: \(value.tags.joined(separator: ", "))",
+                      systemImage: "tag")
+                    .lineLimit(1)
+            }
+            .buttonStyle(SecondaryButtonStyle())
+            .menuActionDismissBehavior(.disabled)
+
+            Menu {
+                Button {
+                    card.wrappedValue.groupIndex = nil
+                } label: {
+                    if value.groupIndex == nil { Label("No topic", systemImage: "checkmark") } else { Text("No topic") }
+                }
+                ForEach(round.groups.indices, id: \.self) { index in
+                    Button {
+                        card.wrappedValue.groupIndex = index
+                    } label: {
+                        let name = round.groups[index].displayName
+                        if value.groupIndex == index { Label(name, systemImage: "checkmark") } else { Text(name) }
+                    }
+                }
+                Divider()
+                Button("Edit color groups…", systemImage: "slider.horizontal.3") { editingColorGroups = true }
+            } label: {
+                if let group = round.group(of: value) {
+                    ColorGroupBadge(group: group)
+                } else {
+                    Label("Choose topic", systemImage: "circle.hexagongrid")
+                        .lineLimit(1)
                 }
             }
+            .buttonStyle(SecondaryButtonStyle())
         }
     }
 
@@ -246,7 +246,7 @@ struct CardInspectorView: View {
                     Text(round.code(for: otherID))
                         .font(.inter(12, .bold))
                         .foregroundStyle(Brand.side(other.flatMap { round.side(of: $0) }))
-                    Text(other?.title ?? "")
+                    Text(other?.displayTitle ?? "")
                         .font(.inter(13))
                         .foregroundStyle(Brand.ink)
                         .lineLimit(1)
@@ -284,13 +284,15 @@ struct CardInspectorView: View {
         return VStack(alignment: .leading, spacing: 10) {
             SectionLabel(text: "Actions")
             HStack {
-                Button { round.toggleTray(cardID) } label: {
-                    HStack(spacing: 6) {
-                        BrandIconView(icon: .gavel, size: 14)
-                        Text(inTray ? "In decision tray" : "Add to decision tray")
+                if round.canJudge {
+                    Button { round.toggleTray(cardID) } label: {
+                        HStack(spacing: 6) {
+                            BrandIconView(icon: .gavel, size: 14)
+                            Text(inTray ? "In decision tray" : "Add to decision tray")
+                        }
                     }
+                    .buttonStyle(SecondaryButtonStyle())
                 }
-                .buttonStyle(SecondaryButtonStyle())
                 Button { card.wrappedValue.flagged.toggle() } label: {
                     HStack(spacing: 6) {
                         BrandIconView(icon: .flag, size: 14)
@@ -299,7 +301,7 @@ struct CardInspectorView: View {
                 }
                 .buttonStyle(SecondaryButtonStyle())
             }
-            if status == .dropped || card.wrappedValue.addressedOverride {
+            if card.wrappedValue.droppedOverride != true && (status == .dropped || card.wrappedValue.addressedOverride) {
                 Toggle("They answered it, I just didn't flow it", isOn: card.addressedOverride)
                     .font(.inter(13))
             }
@@ -309,13 +311,15 @@ struct CardInspectorView: View {
         }
     }
 
-    private func append(_ text: String, to binding: Binding<String>) {
+    private func append(_ text: String, to field: WritableKeyPath<ArgumentCard, String>) {
+        guard let index else { return }
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else {
             ws.flash("Couldn't read that handwriting. Try typing keywords instead.")
             return
         }
-        binding.wrappedValue = binding.wrappedValue.isEmpty ? clean : binding.wrappedValue + " " + clean
+        let existing = round.cards[index][keyPath: field]
+        round.cards[index][keyPath: field] = existing.isEmpty ? clean : existing + " " + clean
         ws.flash("Converted: “\(clean.prefix(40))”")
     }
 }

@@ -18,7 +18,9 @@ struct DecisionTrayView: View {
         } label: {
             HStack(spacing: 8) {
                 BrandIconView(icon: .gavel, size: 16)
-                Text(hot ? "Drop to add" : "Decision tray")
+                Text("Decision tray")
+                    .opacity(hot ? 0 : 1)
+                    .overlay { if hot { Text("Drop to add") } }
                     .font(.inter(13, .bold))
                 Text("\(count)")
                     .font(.inter(12, .bold))
@@ -33,11 +35,11 @@ struct DecisionTrayView: View {
             .background(Capsule().fill(hot ? Brand.accent : Color.white))
             .overlay(Capsule().stroke(hot ? Brand.accent : Brand.line, style: StrokeStyle(lineWidth: hot ? 2 : 1, dash: ws.dragCardID != nil && !hot ? [5, 4] : [])))
             .shadow(color: .black.opacity(0.1), radius: 12, y: 4)
-            .scaleEffect(hot ? 1.08 : 1)
             .animation(.snappy(duration: 0.15), value: hot)
         }
         .buttonStyle(.plain)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { ws.trayFrame = $0 }
+        .onDisappear { ws.trayFrame = .zero }
         .accessibilityLabel("Decision tray, \(count) clash\(count == 1 ? "" : "es")")
         .popover(isPresented: $ws.showingTray, arrowEdge: .bottom) {
             TrayList(round: $round)
@@ -72,7 +74,7 @@ private struct TrayList: View {
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
                         .background(Capsule().fill(Brand.side(round.side(of: card))))
-                    Text(card.title)
+                    Text(card.displayTitle)
                         .font(.inter(13, .semibold))
                         .foregroundStyle(Brand.ink)
                         .lineLimit(2)

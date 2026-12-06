@@ -19,6 +19,10 @@ enum MapLayout {
 extension Round {
     var speeches: [Segment] { segments.filter(\.isSpeech) }
 
+    var defaultCardSpeechID: UUID? {
+        segments.prefix(max(0, progressIndex + 1)).last(where: \.isSpeech)?.id
+    }
+
     func sideName(_ side: Side?) -> String {
         switch side {
         case .one: return format.sideOneName
@@ -86,6 +90,7 @@ extension Round {
     /// The dropped-argument rule (Technical Requirement / Idea: "arguments with no thread glow as dropped"):
     /// a card is dropped once the opposing side's next answering speech has finished with no "responds to" link onto it.
     func status(of card: ArgumentCard) -> CardStatus {
+        if card.droppedOverride == true { return .dropped }
         guard let speech = speech(for: card), let index = segmentIndex(speech.id) else { return .unassigned }
         guard let side = speech.side else { return .finalWord }
         let opponent = side.opponent
@@ -102,7 +107,10 @@ extension Round {
 
         if answers.isEmpty {
             if card.addressedOverride { return .addressedManually }
-            return progressIndex > nextOpposing ? .dropped : .pending
+            let deadline = segments[nextOpposing]
+            let expired = progressIndex == nextOpposing
+                && (timer.remaining[deadline.id.uuidString] ?? deadline.seconds) <= 0
+            return progressIndex > nextOpposing || expired ? .dropped : .pending
         }
         let earliest = answers.map { speechIndex(of: $0) }.min() ?? nextOpposing
         return earliest > nextOpposing ? .answeredLate : .answered
@@ -167,14 +175,14 @@ enum LinkResult: Equatable {
 extension Round {
     mutating func touch() { updatedAt = Date() }
 
-    /// Adds a card from quick-entry text. Leading shorthand like "NUQ" or "T/L" becomes tags.
+    /// Adds a blank card when raw is nil, or a card from quick-entry text. Leading shorthand like "NUQ" or "T/L" becomes tags.
     /// The card goes next to the card it answers, or at `point` (top-left, map points) otherwise.
     @discardableResult
-    mutating func addCard(raw: String, speechID: UUID?, side: Side? = nil, at point: CGPoint? = nil,
+    mutating func addCard(raw: String?, speechID: UUID?, side: Side? = nil, at point: CGPoint? = nil,
                           respondingTo parentID: UUID? = nil, groupIndex: Int? = nil) -> UUID? {
-        let parsed = Shorthand.parse(raw)
+        let parsed = Shorthand.parse(raw ?? "")
         let title = parsed.title.isEmpty ? parsed.tags.joined(separator: " ") : parsed.title
-        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        guard raw == nil || !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let nextOrder = (cards(in: speechID).last?.order ?? -1) + 1
         var card = ArgumentCard(speechID: speechID, order: nextOrder, title: title, tags: parsed.tags)
         card.side = speechID == nil ? side : nil
@@ -292,7 +300,14 @@ extension Round {
         touch()
     }
 
+    mutating func toggleDroppedOverride(for id: UUID) {
+        guard let index = cards.firstIndex(where: { $0.id == id }) else { return }
+        cards[index].droppedOverride = cards[index].droppedOverride == true ? nil : true
+        touch()
+    }
+
     mutating func toggleTray(_ id: UUID) {
+        guard canJudge else { return }
         if let index = decision.trayCardIDs.firstIndex(of: id) {
             decision.trayCardIDs.remove(at: index)
         } else {
@@ -302,14 +317,14 @@ extension Round {
     }
 
     mutating func addToTray(_ id: UUID) {
-        guard card(id) != nil, !decision.trayCardIDs.contains(id) else { return }
+        guard canJudge, card(id) != nil, !decision.trayCardIDs.contains(id) else { return }
         decision.trayCardIDs.append(id)
         touch()
     }
 
     mutating func moveTrayItem(from source: Int, by offset: Int) {
         let target = source + offset
-        guard decision.trayCardIDs.indices.contains(source), decision.trayCardIDs.indices.contains(target) else { return }
+        guard canJudge, decision.trayCardIDs.indices.contains(source), decision.trayCardIDs.indices.contains(target) else { return }
         decision.trayCardIDs.swapAt(source, target)
         touch()
     }

@@ -15,12 +15,25 @@ struct NewRoundSheet: View {
     @State private var teamOne = ""
     @State private var teamTwo = ""
     @State private var judge = ""
-    @State private var role: RoundRole = .judge
+    @State private var role: RoundRole?
     @State private var showError = false
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Picker("Role", selection: $role) {
+                        Text("Choose a role").tag(RoundRole?.none)
+                        ForEach(RoundRole.allCases) { option in
+                            Text(option.label(in: format)).tag(Optional(option))
+                        }
+                    }
+                } header: {
+                    Text("Are you judging or debating?")
+                } footer: {
+                    Text("Choose Judge to use the Decision tray and Ballot.")
+                }
+
                 Section {
                     Picker("Format", selection: $format) {
                         ForEach(DebateFormat.allCases) { Text($0.shortName).tag($0) }
@@ -57,18 +70,13 @@ struct NewRoundSheet: View {
                     LabeledContent("Judge") {
                         TextField("Name (optional)", text: $judge).multilineTextAlignment(.trailing)
                     }
-                    Picker("I am", selection: $role) {
-                        Text("Judging").tag(RoundRole.judge)
-                        Text("Debating \(format.sideOneName)").tag(RoundRole.debatingSideOne)
-                        Text("Debating \(format.sideTwoName)").tag(RoundRole.debatingSideTwo)
-                    }
                 }
             }
             .navigationTitle("Set up your round")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Start round") { create() }.bold() }
+                ToolbarItem(placement: .confirmationAction) { Button("Start round") { create() }.bold().disabled(role == nil) }
             }
         }
     }
@@ -91,6 +99,7 @@ struct NewRoundSheet: View {
     }
 
     private func create() {
+        guard let role else { return }
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanResolution = resolution.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanTitle.isEmpty, !cleanResolution.isEmpty else {
@@ -116,6 +125,13 @@ struct RoundDetailsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Your role") {
+                    Picker("Role", selection: $round.role) {
+                        ForEach(RoundRole.allCases) { role in
+                            Text(role.label(in: round.format)).tag(role)
+                        }
+                    }
+                }
                 Section("Round") {
                     TextField("Title", text: $round.title)
                     TextField("Resolution", text: $round.resolution, axis: .vertical).lineLimit(2...5)
@@ -134,12 +150,7 @@ struct RoundDetailsSheet: View {
                     }
                 }
                 Section {
-                    ForEach(round.groups.indices, id: \.self) { index in
-                        HStack {
-                            Circle().fill(Color(hex: round.groups[index].hex)).frame(width: 14, height: 14)
-                            TextField("Group name", text: $round.groups[index].name)
-                        }
-                    }
+                    ColorGroupFields(groups: $round.groups)
                 } header: {
                     Text("Color groups")
                 } footer: {

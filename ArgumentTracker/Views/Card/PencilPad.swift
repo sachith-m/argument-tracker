@@ -128,9 +128,34 @@ struct PencilPad: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                SectionLabel(text: title)
+            HStack {
+                Text(title)
+                    .font(.inter(16, .semibold))
+                    .foregroundStyle(Brand.ink)
                 Spacer()
+                if let onConvert {
+                    Button {
+                        let ink = data
+                        converting = true
+                        Task {
+                            let text = await HandwritingRecognizer.recognize(ink)
+                            converting = false
+                            onConvert(text)
+                        }
+                    } label: {
+                        if converting {
+                            Label("Converting…", systemImage: "hourglass")
+                        } else {
+                            Label("Convert to text", systemImage: "character.textbox")
+                        }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(data.isEmpty || converting)
+                    .opacity(data.isEmpty || converting ? 0.5 : 1)
+                }
+            }
+
+            HStack(spacing: 6) {
                 ForEach(penColors, id: \.self) { hex in
                     Button { tool = .pen(hex) } label: {
                         Circle().fill(Color(hex: hex)).frame(width: 16, height: 16)
@@ -174,32 +199,12 @@ struct PencilPad: View {
                     }
                 }
 
-            HStack {
-                Toggle(isOn: $allowFinger) {
-                    Text("Finger drawing").font(.inter(11, .semibold)).foregroundStyle(Brand.muted)
-                }
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .fixedSize()
-                Spacer()
-                if let onConvert {
-                    Button {
-                        converting = true
-                        Task {
-                            let text = await HandwritingRecognizer.recognize(data)
-                            converting = false
-                            onConvert(text)
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            if converting { ProgressView().controlSize(.mini) } else { Image(systemName: "character.textbox") }
-                            Text("Convert to text")
-                        }
-                        .font(.inter(12, .semibold))
-                    }
-                    .disabled(data.isEmpty || converting)
-                }
+            Toggle(isOn: $allowFinger) {
+                Text("Finger drawing").font(.inter(11, .semibold)).foregroundStyle(Brand.muted)
             }
+            .toggleStyle(.switch)
+            .controlSize(.mini)
+            .fixedSize()
         }
         .onAppear { controller.refresh() }
     }

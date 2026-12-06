@@ -1,8 +1,7 @@
 // FlowMapView.swift
 // Technical Requirement 5: interactive argument map. Cards sit freely on one big board, like
 // note cards spread on a table, and are connected by link lines. Drag a card to move it, drag
-// empty space to pan, pinch or use the buttons to zoom, double-tap empty space to add a card there.
-// Opening a card uses a side panel, so the map keeps its exact scroll position and zoom.
+// empty space to pan, pinch or use the buttons to zoom, or tap empty space to add a card.
 // AI attribution: written with Claude Code (Anthropic), reviewed by the Argument Tracker team.
 
 import SwiftUI
@@ -10,10 +9,8 @@ import SwiftUI
 struct FlowMapView: View {
     @Binding var round: Round
     @EnvironmentObject private var ws: WorkspaceModel
-    @EnvironmentObject private var frames: FrameStore
     @State private var position = ScrollPosition(edge: .leading)
     @State private var pinchBase: CGFloat?
-    @State private var newCardAt: CGPoint?
 
     static let coordinateSpace = "flow-map"
 
@@ -21,6 +18,11 @@ struct FlowMapView: View {
         let right = round.cards.map { ($0.x ?? 0) + MapLayout.cardWidth }.max() ?? 0
         let bottom = round.cards.map { ($0.y ?? 0) + MapLayout.rowStep }.max() ?? 0
         return CGSize(width: max(2400, right + 700), height: max(1600, bottom + 600))
+    }
+
+    private var visibleCards: [ArgumentCard] {
+        guard ws.linkSourceID == nil, let group = ws.focusGroup else { return round.cards }
+        return round.cards.filter { $0.groupIndex == group }
     }
 
     var body: some View {
@@ -47,48 +49,75 @@ struct FlowMapView: View {
         )
         .overlay(alignment: .bottomTrailing) {
             ZoomControls()
-                .padding(.trailing, ws.inspectorCardID == nil ? 18 : 458)
-                .padding(.bottom, 96)
+                .padding(.trailing, 18)
+                .padding(.bottom, 14)
         }
         .onChange(of: ws.scrollRequest) { _, target in
-            guard let target, let frame = frames.frames[target] else { return }
-            let x = max(0, frame.midX * ws.zoom - 420)
-            let y = max(0, frame.minY * ws.zoom - 200)
-            withAnimation(.easeInOut(duration: 0.35)) {
-                position.scrollTo(point: CGPoint(x: x, y: y))
-            }
+            guard let target else { return }
             ws.scrollRequest = nil
+            guard let card = round.card(target) else { return }
+            if let group = ws.focusGroup, card.groupIndex != group { ws.focusGroup = nil }
+            center(on: card)
         }
-        .sheet(item: Binding(get: { newCardAt.map(NewCardSpot.init) }, set: { newCardAt = $0?.point })) { spot in
-            NewCardSheet(round: $round, point: spot.point)
+        .onChange(of: ws.focusGroup) { _, group in
+            guard let group else { return }
+            let cards = round.cards.filter { $0.groupIndex == group }
+            let hasVisibleCard = cards.contains { card in
+                let origin = origin(of: card)
+                let frame = CGRect(origin: origin, size: CGSize(width: MapLayout.cardWidth, height: MapLayout.rowStep))
+                return ws.viewport.intersects(frame)
+            }
+            if !hasVisibleCard, let first = cards.first { center(on: first) }
+        }
+        .accessibilityAction(named: Text("Add card")) {
+            addCard(at: CGPoint(x: ws.viewport.midX, y: ws.viewport.midY))
         }
     }
 
     private func board(size: CGSize) -> some View {
-        ZStack(alignment: .topLeading) {
-            // Empty table space: tap clears the selection (or cancels link mode), double-tap adds a card.
+        let cards = visibleCards
+        return ZStack(alignment: .topLeading) {
             TableSurface()
                 .frame(width: size.width, height: size.height)
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2, coordinateSpace: .local) { location in
-                    newCardAt = CGPoint(x: max(0, location.x - MapLayout.cardWidth / 2), y: max(0, location.y - 40))
-                }
-                .onTapGesture {
-                    if ws.linkSourceID != nil { ws.cancelLink() } else { ws.selectedCardID = nil }
+                .onTapGesture(coordinateSpace: .local) { location in
+                    addCard(at: location)
                 }
 
-            LinkLayer(round: round)
+            LinkLayer(round: round, visibleCardIDs: Set(cards.map(\.id)))
                 .frame(width: size.width, height: size.height)
                 .allowsHitTesting(false)
 
-            ForEach(round.cards) { card in
+            ForEach(cards) { card in
+                let origin = origin(of: card)
                 MovableCard(round: $round, card: card)
-                    .padding(.leading, origin(of: card).x)
-                    .padding(.top, origin(of: card).y)
+                    .offset(x: origin.x, y: origin.y)
+                    .zIndex(ws.dragCardID == card.id ? 1 : 0)
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .coordinateSpace(.named(Self.coordinateSpace))
+    }
+
+    private func addCard(at location: CGPoint) {
+        if ws.linkSourceID != nil {
+            ws.cancelLink()
+            return
+        }
+        let point = CGPoint(x: location.x - MapLayout.cardWidth / 2, y: location.y - 40)
+        guard let id = round.addCard(raw: nil, speechID: round.defaultCardSpeechID,
+                                     at: point, groupIndex: ws.focusGroup) else { return }
+        ws.droppedOnly = false
+        ws.open(id)
+    }
+
+    private func center(on card: ArgumentCard) {
+        let origin = origin(of: card)
+        let x = max(0, (origin.x + MapLayout.cardWidth / 2 - ws.viewport.width / 2) * ws.zoom)
+        let y = max(0, (origin.y + MapLayout.rowStep / 2 - ws.viewport.height / 2) * ws.zoom)
+        withAnimation(.easeInOut(duration: 0.35)) {
+            position.scrollTo(point: CGPoint(x: x, y: y))
+        }
     }
 
     private func origin(of card: ArgumentCard) -> CGPoint {
@@ -99,11 +128,6 @@ struct FlowMapView: View {
         }
         return CGPoint(x: max(0, point.x), y: max(0, point.y))
     }
-}
-
-private struct NewCardSpot: Identifiable {
-    let point: CGPoint
-    var id: String { "\(point.x),\(point.y)" }
 }
 
 /// The map background: a soft dot grid, like a cutting mat, so moved cards have something to line up with.
@@ -132,6 +156,8 @@ struct MovableCard: View {
     @EnvironmentObject private var ws: WorkspaceModel
     @EnvironmentObject private var frames: FrameStore
 
+    @GestureState private var dragging = false
+
     var body: some View {
         let lifted = ws.dragCardID == card.id
         ArgumentCardView(round: $round, card: card)
@@ -144,9 +170,9 @@ struct MovableCard: View {
             .scaleEffect(lifted ? 1.04 : 1)
             .shadow(color: .black.opacity(lifted ? 0.22 : 0), radius: lifted ? 18 : 0, y: lifted ? 10 : 0)
             .opacity(lifted && ws.dragOverTray ? 0.6 : 1)
-            .zIndex(lifted ? 1 : 0)
-            .gesture(
+            .highPriorityGesture(
                 DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                    .updating($dragging) { _, dragging, _ in dragging = true }
                     .onChanged { value in
                         if ws.dragCardID != card.id {
                             ws.dragCardID = card.id
@@ -154,11 +180,11 @@ struct MovableCard: View {
                         }
                         let z = max(ws.zoom, 0.01)
                         ws.dragTranslation = CGSize(width: value.translation.width / z, height: value.translation.height / z)
-                        ws.dragOverTray = ws.trayFrame.insetBy(dx: -12, dy: -12).contains(value.location)
+                        ws.dragOverTray = isOverTray(value.location)
                     }
                     .onEnded { value in
                         let z = max(ws.zoom, 0.01)
-                        if ws.trayFrame.insetBy(dx: -12, dy: -12).contains(value.location) {
+                        if isOverTray(value.location) {
                             if !round.decision.trayCardIDs.contains(card.id) {
                                 round.addToTray(card.id)
                                 ws.flash("Added \(round.code(for: card)) to the decision tray")
@@ -167,11 +193,26 @@ struct MovableCard: View {
                             round.moveCard(card.id, to: CGPoint(x: (card.x ?? 0) + value.translation.width / z,
                                                                 y: (card.y ?? 0) + value.translation.height / z))
                         }
-                        ws.dragCardID = nil
-                        ws.dragTranslation = .zero
-                        ws.dragOverTray = false
+                        resetDrag()
                     }
             )
+            .onChange(of: dragging) { _, active in
+                if !active && ws.dragCardID == card.id { resetDrag() }
+            }
+            .onDisappear {
+                if ws.dragCardID == card.id { resetDrag() }
+            }
+    }
+
+    private func resetDrag() {
+        ws.dragCardID = nil
+        ws.dragTranslation = .zero
+        ws.dragOverTray = false
+    }
+
+    private func isOverTray(_ location: CGPoint) -> Bool {
+        round.canJudge && !ws.trayFrame.isEmpty
+            && ws.trayFrame.insetBy(dx: -12, dy: -12).contains(location)
     }
 }
 
@@ -212,14 +253,16 @@ struct ZoomControls: View {
 /// anywhere. When a card is selected, its whole clash is highlighted and the rest fade.
 struct LinkLayer: View {
     let round: Round
+    let visibleCardIDs: Set<UUID>
     @EnvironmentObject private var frames: FrameStore
     @EnvironmentObject private var ws: WorkspaceModel
 
     var body: some View {
-        let focus = round.threadIDs(containing: ws.selectedCardID)
+        let focus = ws.focusGroup == nil ? round.threadIDs(containing: ws.selectedCardID) : []
         Canvas { context, _ in
             for link in round.links {
-                guard let response = frames.frames[link.fromID],
+                guard visibleCardIDs.contains(link.fromID), visibleCardIDs.contains(link.toID),
+                      let response = frames.frames[link.fromID],
                       let original = frames.frames[link.toID],
                       let responder = round.card(link.fromID) else { continue }
 

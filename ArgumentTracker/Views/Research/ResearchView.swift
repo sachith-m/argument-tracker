@@ -195,7 +195,7 @@ struct ResearchView: View {
                         if !cards.isEmpty {
                             Section(speech.name) {
                                 ForEach(cards) { card in
-                                    Button("\(round.code(for: card)) · \(card.title)") { ws.researchCardID = card.id }
+                                    Button("\(round.code(for: card)) · \(card.displayTitle)") { ws.researchCardID = card.id }
                                 }
                             }
                         }
@@ -204,7 +204,7 @@ struct ResearchView: View {
                     HStack {
                         if let card = focusCard {
                             Text(round.code(for: card)).font(.inter(12, .bold)).foregroundStyle(Brand.side(round.side(of: card)))
-                            Text(card.title).font(.inter(13, .semibold)).foregroundStyle(Brand.ink).lineLimit(1)
+                            Text(card.displayTitle).font(.inter(13, .semibold)).foregroundStyle(Brand.ink).lineLimit(1)
                         } else {
                             Text("Choose a card…").font(.inter(13, .semibold)).foregroundStyle(Brand.muted)
                         }

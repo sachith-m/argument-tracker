@@ -8,6 +8,11 @@ struct ColorGroup: Codable, Hashable {
     var name: String
     var hex: UInt32
 
+    var displayName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Untitled topic" : trimmed
+    }
+
     /// Topic groups are deliberately different hues from the side colors (blue/red)
     /// and the dropped alert (amber) so the three signals never get confused.
     static let palette: [UInt32] = [0x0F766E, 0x7C3AED, 0xDB2777, 0x475569, 0x65A30D, 0x0891B2]
@@ -49,6 +54,8 @@ struct ArgumentCard: Codable, Hashable, Identifiable {
     var evidence: [EvidenceRef] = []
     /// Judge override: "they did answer this, I just didn't flow it".
     var addressedOverride: Bool = false
+    /// A manual drop takes precedence until cleared. Older saved cards omit this field.
+    var droppedOverride: Bool?
     var flagged: Bool = false
     var createdAt: Date = Date()
     /// Side for a card with no speech set (a speech's own side wins when one is set).
@@ -58,6 +65,10 @@ struct ArgumentCard: Codable, Hashable, Identifiable {
     /// Top-left corner on the free-form map, in map points. nil until the card is placed.
     var x: Double?
     var y: Double?
+
+    var displayTitle: String {
+        title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled argument" : title
+    }
 
     var isPlaced: Bool { x != nil && y != nil }
 
@@ -88,6 +99,14 @@ struct CardLink: Codable, Hashable, Identifiable {
 enum RoundRole: String, Codable, CaseIterable, Identifiable {
     case judge, debatingSideOne, debatingSideTwo
     var id: String { rawValue }
+
+    func label(in format: DebateFormat) -> String {
+        switch self {
+        case .judge: return "Judge"
+        case .debatingSideOne: return "Debater · \(format.sideOneName)"
+        case .debatingSideTwo: return "Debater · \(format.sideTwoName)"
+        }
+    }
 }
 
 struct Decision: Codable, Hashable {
@@ -114,6 +133,7 @@ struct Round: Codable, Hashable, Identifiable {
     var teamTwo: String = ""
     var judge: String = ""
     var role: RoundRole = .judge
+    var canJudge: Bool { role == .judge }
     var segments: [Segment]
     var cards: [ArgumentCard] = []
     var links: [CardLink] = []

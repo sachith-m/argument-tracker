@@ -1,6 +1,6 @@
 # Argument Tracker
 
-An iPad app for flowing debate rounds. Judges and debaters lay out each argument as a note card on a free-form map, link responses to the arguments they answer, and see dropped arguments glow amber. The judge then drags the decisive clashes onto a decision tray that drafts the written ballot.
+An iPad app for flowing debate rounds. Judges and debaters lay out each argument as a note card on a free-form map, link responses to the arguments they answer, and see dropped arguments glow amber. Choose Judge or Debater when starting a round. Judges can drag decisive clashes to the Decision tray and use them to draft a ballot.
 
 CIS 4120 final project · Team: **Sachith Mankala, Roshni Aneja, Maria Ramos**
 
@@ -37,22 +37,21 @@ The app opens with a fully flowed demo Public Forum round and four sample resear
 | 2 | Hello styles: #2563EB, #DC2626, #F59E0B, #1F2937; Inter Regular/Semibold/Bold; GitBranch, AlertTriangle, Gavel, Timer, Flag | Home > **Style guide** | `Design/Theme.swift`, `Views/StyleGuide/HelloViews.swift`, `Assets.xcassets/icon-*` |
 | 3 | Apple Pencil handwriting in **Their response** and **My response** with write, erase, undo, and save; palm rejection; map navigation never draws | Tap a card, then tap it again to open it. Write in either pad. | `Views/Card/PencilPad.swift` (PencilKit `drawingPolicy = .pencilOnly`, per-pad `UndoManager`, saved into the card on every stroke) |
 | 4 | Link cards after creation | Select a card, tap **Link** (in the card panel or long-press menu), then tap the target card | `Models/RoundLogic.swift` `link(_:_:kind:)`, `Views/Map/FlowMapView.swift` `LinkLayer` |
-| 5 | Interactive argument map: navigate, select, open a card, return without losing your place | Cards sit anywhere on one big map: drag a card to move it, drag empty space to pan, pinch or use +/− to zoom. Cards open in a side panel, so the map stays where it was. | `Views/Map/FlowMapView.swift`, `Views/Map/FlowTab.swift` |
-| 6 | Keyword-based research suggestions from uploaded research; handwriting converted to text or supplemented with typed keywords | Card panel > **Research suggestions**, or the **Research** tab. **Convert to text** under each pad uses on-device Vision. | `Logic/KeywordMatcher.swift`, `Logic/TextExtraction.swift`, `Views/Research/ResearchView.swift` |
+| 5 | Interactive argument map: navigate, select, open a card, return without losing your place | Cards sit anywhere on one big map: drag a card to move it, drag empty space to pan, pinch or use +/− to zoom. Cards open in a full-width editor, and the map keeps its scroll and zoom. | `Views/Map/FlowMapView.swift`, `Views/Map/FlowTab.swift` |
+| 6 | Keyword-based research suggestions from uploaded research; handwriting converted to text or supplemented with typed keywords | Card editor > **Research suggestions**, or the **Research** tab. **Convert to text** above each pad uses on-device Vision. | `Logic/KeywordMatcher.swift`, `Logic/TextExtraction.swift`, `Views/Research/ResearchView.swift` |
 
 Everything is saved to a JSON file on the iPad after every change, so links, notes, handwriting and timers survive switching cards and relaunching. It also works offline (`Store/AppStore.swift`).
 
 ## Features from user research
 
-- **Fast entry** (Interview 1): type in the bar at the bottom of the map and press return. It follows the live speech, and double-tapping empty map space adds a card right there. The keyboard stays up for the next argument. Apple Pencil Scribble works in these fields too.
-- **Answer while logging** (Interview 6): tap the argument being answered, then type the response. It's linked automatically and placed next to the card it answers.
-- **Shorthand** (Interview 3): start an entry with `NUQ`, `T/L`, `NL`, `NI`, `AC`, `EV`, `FW`, `IMP`, `WGH`, `EXT`, `NEW`, or `?` and it becomes a tag. Typing `#EV` anywhere in the entry also works.
-- **Dropped detection**: a card glows amber once the other side's next answering speech has finished with no response linked to it. "Late" answers are marked separately. If a response was given but not flowed, the judge can mark the card addressed by hand.
+- **Fast entry** (Interview 1): tap empty space to add an argument card and open it for writing. The card follows the live speech.
+- **Shorthand** (Interview 3): choose tags such as `NUQ`, `T/L`, or `EV` from Shorthand at the top of an open card.
+- **Dropped detection**: a card glows amber once the other side's next answering speech runs out of time or you advance past it with no response linked to it. "Late" answers are marked separately. If a response was given but not flowed, the judge can mark the card addressed by hand.
 - **Formats** (Interview 6): Public Forum (8 speeches), Lincoln–Douglas, Policy, and Parliamentary (APDA), each with the right speech order, times, and prep.
 - **Timers at the top** (Interview 6): a speech timer, a segment timeline (including crossfire and cross-ex), and prep timers for each side. Moving to the next speech updates the dropped status.
-- **Color groups** (Interview 6): six renamable topic colors, separate from the blue/red side colors. Tap one in the filter bar to focus on it.
+- **Color groups** (Interview 6): assign a topic at the top of an open card. The map shows the topic’s name and color on the card. Use All topics to view a single topic or edit group names and colors.
 - **Free-form map**: no fixed columns. Drag cards anywhere; More > Arrange cards by clash tidies them into one band per clash. Each card can optionally say who's speaking: its speech (side and role), or just a side, plus a speaker name.
-- **Judge notes panel** (Notes button) and per-speech notes between speeches (Interview 6).
+- **Round notes panel** (Round notes button) and per-speech notes between speeches (Interview 6).
 - **Prep view** (Interview 6, Q4): a list of opposing arguments you still need to answer, plus dropped arguments of yours to extend.
 - **Decision tray → ballot** (Idea; Interviews 2 and 4): drag the decisive cards onto the Decision tray button, pick a winner, rank the clashes, and **Draft RFD** writes an editable ballot from the threads and drops. Copy or share it.
 - **Autosave and offline** (Interview 5).
