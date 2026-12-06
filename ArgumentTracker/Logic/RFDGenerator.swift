@@ -65,14 +65,14 @@ enum RFDGenerator {
         guard let root = thread.first else { return "" }
         let rootSide = round.side(of: root)
         let rootSpeech = round.speech(for: root)?.name ?? "the round"
-        var sentence = "“\(root.title)” (\(round.sideName(rootSide)), \(rootSpeech))."
+        var sentence = "“\(root.displayTitle)” (\(round.sideName(rootSide)), \(rootSpeech))."
 
         let steps = thread.dropFirst().compactMap { card -> String? in
             guard let link = round.outgoingLinks(card.id).first(where: { link in thread.contains { $0.id == link.toID } }) else { return nil }
             let side = round.sideName(round.side(of: card))
             let place = round.speech(for: card).map { " in \($0.abbr)" } ?? ""
             let tags = card.tags.isEmpty ? "" : " [\(card.tags.joined(separator: ", "))]"
-            return "\(side) \(link.kind.verb)\(place) with “\(card.title)”\(tags)"
+            return "\(side) \(link.kind.verb)\(place) with “\(card.displayTitle)”\(tags)"
         }
         if !steps.isEmpty {
             sentence += " " + steps.joined(separator: "; ") + "."
@@ -80,8 +80,12 @@ enum RFDGenerator {
 
         let droppedHere = thread.filter { round.status(of: $0) == .dropped }
         for card in droppedHere {
-            let dropper = round.sideName(round.side(of: card)?.opponent)
-            sentence += " \(dropper) never answered “\(card.title)”, so it stands."
+            if card.droppedOverride == true {
+                sentence += " I marked “\(card.displayTitle)” as dropped."
+            } else {
+                let dropper = round.sideName(round.side(of: card)?.opponent)
+                sentence += " \(dropper) never answered “\(card.displayTitle)”, so it stands."
+            }
         }
 
         if let last = thread.last {
@@ -100,6 +104,6 @@ enum RFDGenerator {
     }
 
     private static func list(_ cards: [ArgumentCard]) -> String {
-        cards.map { "“\($0.title)”" }.joined(separator: ", ")
+        cards.map { "“\($0.displayTitle)”" }.joined(separator: ", ")
     }
 }

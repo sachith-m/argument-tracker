@@ -1,5 +1,5 @@
 // JudgeNotesColumn.swift
-// Shown as a slide-out panel from the map's Notes button.
+// Shown as a slide-out panel from the map’s Round notes button.
 // Interview 6: "For judges add a notes column" and "have a place to jot down notes between speeches".
 // AI attribution: written with Claude Code (Anthropic), reviewed by the Argument Tracker team.
 
@@ -13,7 +13,7 @@ struct JudgeNotesColumn: View {
             HStack(spacing: 8) {
                 Image(systemName: "note.text")
                     .foregroundStyle(Brand.accent)
-                Text(round.role == .judge ? "Judge notes" : "My notes")
+                Text("Round notes")
                     .font(.inter(15, .semibold))
                     .foregroundStyle(Brand.ink)
             }

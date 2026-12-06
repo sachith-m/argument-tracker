@@ -61,6 +61,12 @@ final class WorkspaceModel: ObservableObject {
         }
     }
 
+    func filterByTopic(_ index: Int?) {
+        focusGroup = index
+        droppedOnly = false
+        selectedCardID = nil
+    }
+
     func open(_ id: UUID) {
         selectedCardID = id
         inspectorCardID = id
@@ -72,6 +78,7 @@ final class WorkspaceModel: ObservableObject {
     }
 
     func startLink(from id: UUID) {
+        inspectorCardID = nil
         linkSourceID = id
         selectedCardID = id
         linkKind = nil

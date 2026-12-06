@@ -181,10 +181,10 @@ struct RoundTile: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 TagChip(text: round.format.shortName, color: Brand.accent)
-                if round.decision.submittedAt != nil {
+                if round.canJudge && round.decision.submittedAt != nil {
                     TagChip(text: "Ballot submitted", color: Brand.success)
                 } else if round.isComplete {
-                    TagChip(text: "Decision pending", color: Brand.muted)
+                    TagChip(text: round.canJudge ? "Decision pending" : "Complete", color: Brand.muted)
                 } else if let current = round.currentSegment {
                     TagChip(text: "Live · \(current.abbr)", color: Brand.side(current.side))
                 }

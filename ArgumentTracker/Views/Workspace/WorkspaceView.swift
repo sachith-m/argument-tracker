@@ -27,12 +27,13 @@ struct WorkspaceContent: View {
     @State private var showingHelp = false
 
     var body: some View {
+        let activeTab = !round.canJudge && ws.tab == .ballot ? WorkspaceModel.Tab.flow : ws.tab
         VStack(spacing: 0) {
-            header
+            header(activeTab: activeTab)
             TimerBar(round: $round)
             Divider().overlay(Brand.line)
             ZStack {
-                switch ws.tab {
+                switch activeTab {
                 case .flow:
                     FlowTab(round: $round)
                 case .research:
@@ -61,7 +62,13 @@ struct WorkspaceContent: View {
             }
         }
         .sheet(isPresented: $showingDetails) { RoundDetailsSheet(round: $round) }
-        .sheet(isPresented: $showingHelp) { HelpSheet(format: round.format) }
+        .sheet(isPresented: $showingHelp) { HelpSheet(format: round.format, canJudge: round.canJudge) }
+        .onChange(of: round.canJudge) { _, canJudge in
+            if !canJudge {
+                if ws.tab == .ballot { ws.tab = .flow }
+                ws.showingTray = false
+            }
+        }
         .onChange(of: round.cards.map(\.id)) { _, ids in
             // Close panels pointing at cards that were deleted.
             let alive = Set(ids)
@@ -71,7 +78,7 @@ struct WorkspaceContent: View {
         }
     }
 
-    private var header: some View {
+    private func header(activeTab: WorkspaceModel.Tab) -> some View {
         HStack(spacing: 16) {
             HStack(spacing: 10) {
                 Button {
@@ -85,7 +92,7 @@ struct WorkspaceContent: View {
 
                 LogoMark(size: 34)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(round.format.name.uppercased())
+                    Text("\(round.format.shortName) · \(round.role.label(in: round.format))")
                         .font(.inter(10, .bold))
                         .tracking(1.6)
                         .foregroundStyle(Brand.faint)
@@ -99,7 +106,7 @@ struct WorkspaceContent: View {
             Spacer(minLength: 8)
 
             HStack(spacing: 2) {
-                ForEach(WorkspaceModel.Tab.allCases) { tab in
+                ForEach(WorkspaceModel.Tab.allCases.filter { round.canJudge || $0 != .ballot }) { tab in
                     Button {
                         withAnimation(.snappy(duration: 0.2)) { ws.tab = tab }
                     } label: {
@@ -120,10 +127,10 @@ struct WorkspaceContent: View {
                             }
                         }
                         .font(.inter(14, .semibold))
-                        .foregroundStyle(ws.tab == tab ? Brand.ink : Brand.muted)
+                        .foregroundStyle(activeTab == tab ? Brand.ink : Brand.muted)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .background(RoundedRectangle(cornerRadius: 9).fill(ws.tab == tab ? Color.white : .clear).shadow(color: .black.opacity(ws.tab == tab ? 0.08 : 0), radius: 2, y: 1))
+                        .background(RoundedRectangle(cornerRadius: 9).fill(activeTab == tab ? Color.white : .clear).shadow(color: .black.opacity(activeTab == tab ? 0.08 : 0), radius: 2, y: 1))
                     }
                     .buttonStyle(.plain)
                 }
@@ -170,23 +177,24 @@ struct SaveIndicator: View {
 
 struct HelpSheet: View {
     let format: DebateFormat
+    let canJudge: Bool
     @Environment(\.dismiss) private var dismiss
 
     private let items: [(String, String, String)] = [
-        ("plus.rectangle", "Add an argument", "Type in the bar at the bottom of the map and press return. It follows the live speech; tap the speech chip to change it. Start with shorthand like NUQ, T/L or NL to tag it. Or double-tap empty map space to put a card right there."),
-        ("arrowshape.turn.up.left", "Answer while you log", "Tap the argument being answered first. The next card you type answers it and lands right next to it."),
+        ("plus.rectangle", "Add an argument", "Tap empty space to add an argument card and open it for writing. The card follows the live speech. Tap the speech chip in the card editor to change it."),
         ("person.wave.2", "Who's speaking", "Open a card to set its speech, side and speaker. All optional, but a card needs a speech to be checked for drops."),
         ("point.topleft.down.to.point.bottomright.curvepath", "Link existing cards", "Select a card, tap Link, then tap the card it connects to. Lines show who answered what."),
-        ("exclamationmark.triangle", "Dropped arguments", "Once the other side's next speech ends with no response linked, the card glows amber."),
+        ("exclamationmark.triangle", "Dropped arguments", "When the other side’s next answering speech runs out of time or you advance past it, unanswered cards glow amber."),
         ("hand.draw", "Handwrite notes", "Tap a selected card again to open it. Write in Their response and My response with Apple Pencil. Your palm and finger scroll instead of drawing."),
-        ("arrow.up.and.down.and.arrow.left.and.right", "Move around", "Drag a card to move it anywhere. Drag empty space to pan, pinch to zoom. More > Arrange cards by clash tidies the map."),
+        ("arrow.up.and.down.and.arrow.left.and.right", "Move around", "Drag a card by its header to move it. Drag empty space to pan and pinch to zoom. More > Arrange cards by clash tidies the map."),
+        ("circle.hexagongrid", "Topics and shorthand", "Choose shorthand tags and a topic at the top of an open card. Use All topics to show cards in one group or edit group names and colors."),
         ("books.vertical", "Research", "Each card suggests passages from your research files that share its keywords."),
         ("checkmark.seal", "Ballot", "Drag the clashes that decided the round onto the Decision tray button, pick a winner, and draft the RFD."),
     ]
 
     var body: some View {
         NavigationStack {
-            List(items, id: \.1) { item in
+            List(items.filter { canJudge || $0.1 != "Ballot" }, id: \.1) { item in
                 HStack(alignment: .top, spacing: 14) {
                     Image(systemName: item.0)
                         .font(.system(size: 18))

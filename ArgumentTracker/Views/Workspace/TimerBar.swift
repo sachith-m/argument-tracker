@@ -59,7 +59,7 @@ struct TimerBar: View {
                     .font(.inter(13, .semibold))
                     .foregroundStyle(Brand.ink)
                     .lineLimit(1)
-                Text(segment.map { $0.isSpeech ? round.sideName($0.side) : "Cross-examination" } ?? "Time to decide")
+                Text(segment.map { $0.isSpeech ? round.sideName($0.side) : "Cross-examination" } ?? (round.canJudge ? "Time to decide" : "All speeches finished"))
                     .font(.inter(11, .semibold))
                     .foregroundStyle(segment == nil ? Brand.muted : color)
             }
@@ -101,7 +101,7 @@ struct TimerBar: View {
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 .accessibilityLabel("Finish this segment and go to the next")
-            } else {
+            } else if round.canJudge {
                 Button {
                     ws.tab = .ballot
                 } label: {
@@ -208,6 +208,7 @@ struct TimerBar: View {
             remaining -= 1
             if remaining == 0 && !buzzed {
                 buzzed = true
+                saveRemaining()
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 ws.flash("Time! \(round.currentSegment?.name ?? "Speech") is over")
             }

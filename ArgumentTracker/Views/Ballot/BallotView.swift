@@ -134,7 +134,7 @@ struct BallotView: View {
                             ForEach(dropped) { card in
                                 HStack(alignment: .top, spacing: 6) {
                                     Text(round.code(for: card)).font(.inter(11, .bold)).foregroundStyle(Brand.side(round.side(of: card)))
-                                    Text(card.title).font(.inter(12)).foregroundStyle(Brand.ink)
+                                    Text(card.displayTitle).font(.inter(12)).foregroundStyle(Brand.ink)
                                 }
                                 .contextMenu {
                                     Button("Add to decision tray") { round.addToTray(card.id) }
@@ -293,7 +293,7 @@ struct ClashRow: View {
                                     }
                                 }
                                 .foregroundStyle(Brand.side(round.side(of: card)))
-                                Text(card.title)
+                                Text(card.displayTitle)
                                     .font(.inter(12))
                                     .foregroundStyle(Brand.ink)
                                     .lineLimit(2)
