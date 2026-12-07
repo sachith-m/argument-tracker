@@ -98,7 +98,7 @@ struct FilterBar: View {
 
             Spacer()
 
-            Text("Tap empty space to add an argument card")
+            Text("Double-tap empty space to add an argument card")
                 .font(.inter(14, .semibold))
                 .foregroundStyle(Brand.muted)
                 .multilineTextAlignment(.center)

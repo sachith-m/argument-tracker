@@ -181,7 +181,7 @@ struct HelpSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private let items: [(String, String, String)] = [
-        ("plus.rectangle", "Add an argument", "Tap empty space to add an argument card and open it for writing. The card follows the live speech. Tap the speech chip in the card editor to change it."),
+        ("plus.rectangle", "Add an argument", "Double-tap empty space to add an argument card and open it for writing. The card follows the live speech. Tap the speech chip in the card editor to change it."),
         ("person.wave.2", "Who's speaking", "Open a card to set its speech, side and speaker. All optional, but a card needs a speech to be checked for drops."),
         ("point.topleft.down.to.point.bottomright.curvepath", "Link existing cards", "Select a card, tap Link, then tap the card it connects to. Lines show who answered what."),
         ("exclamationmark.triangle", "Dropped arguments", "When the other side’s next answering speech runs out of time or you advance past it, unanswered cards glow amber."),

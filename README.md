@@ -44,7 +44,7 @@ Everything is saved to a JSON file on the iPad after every change, so links, not
 
 ## Features from user research
 
-- **Fast entry** (Interview 1): tap empty space to add an argument card and open it for writing. The card follows the live speech.
+- **Fast entry** (Interview 1): double-tap empty space to add an argument card and open it for writing. The card follows the live speech.
 - **Shorthand** (Interview 3): choose tags such as `NUQ`, `T/L`, or `EV` from Shorthand at the top of an open card.
 - **Dropped detection**: a card glows amber once the other side's next answering speech runs out of time or you advance past it with no response linked to it. "Late" answers are marked separately. If a response was given but not flowed, the judge can mark the card addressed by hand.
 - **Formats** (Interview 6): Public Forum (8 speeches), Lincoln–Douglas, Policy, and Parliamentary (APDA), each with the right speech order, times, and prep.
