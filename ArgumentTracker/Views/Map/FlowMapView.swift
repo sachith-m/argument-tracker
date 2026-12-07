@@ -1,7 +1,7 @@
 // FlowMapView.swift
 // Technical Requirement 5: interactive argument map. Cards sit freely on one big board, like
 // note cards spread on a table, and are connected by link lines. Drag a card to move it, drag
-// empty space to pan, pinch or use the buttons to zoom, or tap empty space to add a card.
+// empty space to pan, pinch or use the buttons to zoom, or double-tap empty space to add a card.
 // AI attribution: written with Claude Code (Anthropic), reviewed by the Argument Tracker team.
 
 import SwiftUI
@@ -80,8 +80,12 @@ struct FlowMapView: View {
             TableSurface()
                 .frame(width: size.width, height: size.height)
                 .contentShape(Rectangle())
-                .onTapGesture(coordinateSpace: .local) { location in
+                .onTapGesture(count: 2, coordinateSpace: .local) { location in
                     addCard(at: location)
+                }
+                .onTapGesture {
+                    // A single tap on empty space only backs out of link mode.
+                    if ws.linkSourceID != nil { ws.cancelLink() }
                 }
 
             LinkLayer(round: round, visibleCardIDs: Set(cards.map(\.id)))
